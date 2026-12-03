@@ -101,7 +101,7 @@ final class MonitorQueueTests: XCTestCase {
         let start = Date()
         for value in 1...50 {
             queue.setCoalesced(0x10, value: UInt32(value)) { _ in done.fulfill() }
-            Thread.sleep(forTimeInterval: 0.005)
+            usleep(5_000)
         }
         await fulfillment(of: [done], timeout: 5)
 
