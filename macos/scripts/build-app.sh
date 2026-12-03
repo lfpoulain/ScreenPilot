@@ -10,6 +10,11 @@ swift build -c release --arch arm64 --product screenpilot
 
 # Dossier des produits demandé à SwiftPM : il change selon la version et le système de build.
 BIN="$(swift build -c release --arch arm64 --show-bin-path)"
+if [ ! -x "$BIN/ScreenPilotApp" ]; then
+  # Repli : l'exécutable compilé le plus récent, où qu'il soit sous .build.
+  found="$(find .build -type f -name ScreenPilotApp -perm -u+x -path '*elease*' -print0 2>/dev/null | xargs -0 ls -t 2>/dev/null | head -1)"
+  [ -n "$found" ] && BIN="$(dirname "$found")"
+fi
 for product in ScreenPilotApp screenpilot; do
   if [ ! -x "$BIN/$product" ]; then
     echo "Produit introuvable : $BIN/$product" >&2
