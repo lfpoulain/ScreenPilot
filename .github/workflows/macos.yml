@@ -1,7 +1,7 @@
 name: macOS
 
 # Version Mac (dossier macos/) : compilation et tests sur un runner Apple Silicon,
-# puis l'exécutable screenpilot en artefact pour l'essayer sur un vrai Mac.
+# puis ScreenPilot.app et le CLI screenpilot en artefact pour les essayer sur un vrai Mac.
 on:
   push:
     branches: [main, macos]
@@ -21,14 +21,15 @@ jobs:
         run: swift --version
       - name: Tests
         run: swift test
-      - name: Compilation (release)
-        run: swift build -c release --arch arm64
-      - name: Archive du CLI
+      - name: Paquet ScreenPilot.app
+        run: ./scripts/build-app.sh
+      - name: Archives
         run: |
-          mkdir -p dist
-          cp .build/arm64-apple-macosx/release/screenpilot dist/
-          tar -czf screenpilot-macos-arm64.tar.gz -C dist screenpilot
+          ditto -c -k --keepParent dist/ScreenPilot.app ScreenPilot-macos-arm64.zip
+          tar -czf screenpilot-macos-arm64.tar.gz -C dist/ScreenPilot.app/Contents/Helpers screenpilot
       - uses: actions/upload-artifact@v4
         with:
-          name: screenpilot-macos-arm64
-          path: macos/screenpilot-macos-arm64.tar.gz
+          name: ScreenPilot-macos-arm64
+          path: |
+            macos/ScreenPilot-macos-arm64.zip
+            macos/screenpilot-macos-arm64.tar.gz

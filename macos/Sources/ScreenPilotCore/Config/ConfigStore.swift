@@ -49,6 +49,23 @@ public final class ConfigStore: @unchecked Sendable {
         }
     }
 
+    /// Modifie la config et l'enregistre (fichier temporaire puis remplacement, jamais de fichier à moitié écrit).
+    /// Rend l'erreur d'écriture, la config en mémoire étant modifiée dans tous les cas.
+    @discardableResult
+    public func update(_ change: (inout AppConfig) -> Void) -> Error? {
+        var config = current
+        change(&config)
+        guard config != current else { return nil }
+        current = config
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Self.encode(config).write(to: url, options: .atomic)
+            return nil
+        } catch {
+            return error
+        }
+    }
+
     public static func decode(_ data: Data) throws -> AppConfig {
         try JSONDecoder().decode(AppConfig.self, from: data)
     }

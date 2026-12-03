@@ -185,6 +185,21 @@ public final class MonitorRegistry: @unchecked Sendable {
         }
     }
 
+    /// Slider : l'état prend la valeur tout de suite, l'écriture part fusionnée (10/s au plus).
+    @discardableResult
+    public func setBrightnessLive(_ entry: MonitorEntry, percent: Double) -> MonitorState {
+        let maximum = max(1, entry.state.brightnessMax ?? 100)
+        let raw = UInt32((min(100, max(0, percent)) * Double(maximum) / 100).rounded())
+        let state = entry.update {
+            $0.brightness = Int(raw)
+            $0.brightnessMax = maximum
+        }
+        entry.queue.setCoalesced(VcpCodes.brightness, value: raw) { [log] result in
+            if case .failure(let error) = result { log.info("Luminosité de \(entry.edidName) non écrite : \(error)") }
+        }
+        return state
+    }
+
     /// Change la source. L'écran peut ne plus répondre ensuite (il affiche une autre machine) : pas de relecture.
     @discardableResult
     public func setInput(_ entry: MonitorEntry, code: UInt8) async throws -> MonitorState {

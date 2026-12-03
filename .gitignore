@@ -11,3 +11,5 @@ artifacts/
 macos/.build/
 macos/.swiftpm/
 macos/*.tar.gz
+macos/dist/
+macos/*.zip

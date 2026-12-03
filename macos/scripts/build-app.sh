@@ -1,0 +1,23 @@
+#!/bin/bash
+# Assemble ScreenPilot.app dans macos/dist/ (Apple Silicon, signature ad hoc).
+# La signature Developer ID et la notarisation arrivent avec l'étape 6.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+VERSION="${VERSION:-0.2.0}"
+swift build -c release --arch arm64 --product ScreenPilotApp
+swift build -c release --arch arm64 --product screenpilot
+
+BIN=.build/arm64-apple-macosx/release
+APP=dist/ScreenPilot.app
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources"
+
+cp "$BIN/ScreenPilotApp" "$APP/Contents/MacOS/ScreenPilot"
+# Le CLI à part : « ScreenPilot » et « screenpilot » se confondraient dans le même dossier.
+cp "$BIN/screenpilot" "$APP/Contents/Helpers/screenpilot"
+sed "s/__VERSION__/$VERSION/g" Resources/Info.plist > "$APP/Contents/Info.plist"
+
+codesign --force --sign - "$APP/Contents/Helpers/screenpilot"
+codesign --force --sign - "$APP"
+echo "$APP"

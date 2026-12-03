@@ -130,6 +130,19 @@ Réécriture native (Swift, barre des menus), dans `macos/` ; même format de co
 - Config lue dans `~/Library/Application Support/ScreenPilot/config.json` (`SCREENPILOT_CONFIG` pour en choisir une autre), mêmes noms de champs que sous Windows ; clés inconnues ignorées. Lecture seule à cette étape.
 - Cache des capabilities dans `~/Library/Caches/ScreenPilot/capabilities/`, une entrée par clé d'écran.
 - Journal DDC sur la sortie d'erreur avec `SCREENPILOT_DEBUG=1` (fichiers de journaux avec l'app, étape 2).
+- Essai réel (MacBook Air Apple Silicon, PA27A derrière un dock USB-C) : écran trouvé et identifié, mais chaque écriture I2C est refusée par macOS (`0xE0114102`) : le dock ne transmet pas le DDC. Pas de branchement direct disponible ; la suite se développe sur écrans simulés, l'essai DDC réel reste à faire.
+- La clé de l'écran diffère selon le branchement (`AUS-2762-…` sur ce Mac, `AUS-2760-…` sous Windows) : l'EDID annonce un code produit par entrée. Une config copiée de Windows ne retrouve donc pas forcément ses écrans ; rapprochement à voir avec les réglages (étape 5).
+
+## macOS – Étape 2 – App de barre des menus
+
+- SwiftUI `MenuBarExtra` en style fenêtre : panneau façon Centre de contrôle, sans icône dans le Dock (`LSUIElement`, et politique « accessory » quand l'exécutable est lancé hors paquet).
+- Exécutable `ScreenPilotApp` : `ScreenPilot` et `screenpilot` se confondraient sur un disque insensible à la casse. Paquet `ScreenPilot.app` assemblé par `macos/scripts/build-app.sh` (signature ad hoc ; Developer ID et notarisation à l'étape 6), identifiant `io.github.lfpoulain.screenpilot`.
+- Panneau : une carte par écran (nom, nom EDID s'il est renommé, slider de luminosité, chips de source), carte « Tous les écrans » (identique ou proportionnel, mêmes règles que sous Windows 1.0.2 : `ProportionalLink`), écrans sans DDC grisés avec la raison.
+- Slider : écritures fusionnées à 10/s par la file de l'écran, la carte se met à jour tout de suite ; relecture de l'état à chaque ouverture du panneau.
+- Écrans branchés ou débranchés : `CGDisplayRegisterReconfigurationCallback`, ré-énumération 1,5 s après le dernier changement.
+- Bouton réglages provisoire : ouvre le dossier de la config dans le Finder (fenêtre de réglages à l'étape 5). Interface en français seulement pour l'instant.
+- Config : écriture atomique (fichier temporaire puis remplacement) ; seule l'option « Proportionnel » est modifiée à cette étape.
+- Journal dans `~/Library/Logs/ScreenPilot/screenpilot.log` pour l'app (en plus de `SCREENPILOT_DEBUG=1`).
 
 ## Matériel constaté sur le poste de dev
 
