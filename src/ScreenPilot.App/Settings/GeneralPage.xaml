@@ -83,7 +83,37 @@
                 <ui:Button Content="Ouvrir le dossier" Command="{Binding OpenLogsCommand}" />
             </ui:CardControl>
 
-            <ui:TextBlock Margin="4,20,0,0" FontTypography="Caption" Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                          Text="{Binding Version, StringFormat=ScreenPilot {0}}" />
+            <ui:CardControl Margin="0,4,0,4">
+                <ui:CardControl.Icon>
+                    <ui:SymbolIcon Symbol="WindowConsole20" />
+                </ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <ui:TextBlock FontTypography="BodyStrong" Text="Commande screenpilot dans les terminaux" />
+                        <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                      Text="Ajoute ScreenPilot au PATH de votre compte. Ouvrez un nouveau terminal ensuite." />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch IsChecked="{Binding CommandLine}" AutomationProperties.Name="Commande screenpilot dans les terminaux" />
+            </ui:CardControl>
+
+            <ui:CardControl Margin="0,4,0,4">
+                <ui:CardControl.Icon>
+                    <ui:SymbolIcon Symbol="ArrowSync24" />
+                </ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <ui:TextBlock FontTypography="BodyStrong" Text="{Binding Version, StringFormat=ScreenPilot {0}}" />
+                        <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                      Text="{Binding UpdateStatus}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <StackPanel Orientation="Horizontal">
+                    <ui:Button Appearance="Primary" Content="Redémarrer pour installer" Command="{Binding ApplyUpdateCommand}"
+                               Visibility="{Binding CanApplyUpdate, Converter={StaticResource BoolToVisibility}}" />
+                    <ui:Button Content="Rechercher" Command="{Binding CheckUpdatesCommand}"
+                               Visibility="{Binding CanCheckUpdates, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
+            </ui:CardControl>
         </StackPanel>
 </Page>

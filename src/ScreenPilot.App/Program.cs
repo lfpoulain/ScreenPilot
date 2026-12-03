@@ -19,6 +19,15 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // Velopack d'abord : il traite ses propres arguments d'installation/désinstallation puis rend la main ou quitte.
+        Velopack.VelopackApp.Build()
+            .OnBeforeUninstallFastCallback(_ =>
+            {
+                Settings.StartupRegistration.Set(false);
+                if (Settings.CommandLineRegistration.IsEnabled()) Settings.CommandLineRegistration.Set(false);
+            })
+            .Run();
+
         Log.Logger = AppLogging.CreateLogger();
         try
         {

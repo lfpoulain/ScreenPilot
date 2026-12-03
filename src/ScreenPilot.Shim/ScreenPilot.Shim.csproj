@@ -1,0 +1,22 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Lanceur console natif publié sous le nom screenpilot.com, à côté de screenpilot.exe.
+    Dans un terminal, « screenpilot » trouve le .com en premier (PATHEXT) : le shell attend la fin de la commande
+    et récupère le vrai code de sortie, ce qu'il ne fait pas pour un exe graphique.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>screenpilot-shim</AssemblyName>
+    <RootNamespace>ScreenPilot.Shim</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <StackTraceSupport>false</StackTraceSupport>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <!-- Runtime (et compilateur AOT associé) au dernier correctif 8.0 : celui fourni par le SDK a une vulnérabilité connue. -->
+    <RuntimeFrameworkVersion>8.0.33</RuntimeFrameworkVersion>
+  </PropertyGroup>
+
+</Project>

@@ -16,10 +16,23 @@ public sealed class GeneralSettingsViewModel : ObservableObject
 
     private readonly ConfigStore _config;
 
-    public GeneralSettingsViewModel(ConfigStore config, ILogger log)
+    private readonly Updates.UpdateService _updates;
+    private bool _commandLine;
+
+    internal GeneralSettingsViewModel(ConfigStore config, Updates.UpdateService updates, ILogger log)
     {
         _log = log;
         _config = config;
+        _updates = updates;
+        updates.StateChanged += () =>
+        {
+            Raise(nameof(UpdateStatus));
+            Raise(nameof(CanApplyUpdate));
+            Raise(nameof(CanCheckUpdates));
+        };
+        CheckUpdatesCommand = new RelayCommand(() => _ = updates.CheckAsync(userInitiated: true));
+        ApplyUpdateCommand = new RelayCommand(updates.RestartToApply);
+        _commandLine = CommandLineRegistration.IsEnabled();
         RestartCommand = new RelayCommand(() =>
         {
             Program.RestartRequested = true;
@@ -36,9 +49,6 @@ public sealed class GeneralSettingsViewModel : ObservableObject
 
     public bool IsConfigReadOnly { get; }
 
-    public string Version =>
-        Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
-        ?? "?";
 
     public bool StartWithWindows
     {
@@ -95,6 +105,39 @@ public sealed class GeneralSettingsViewModel : ObservableObject
     public bool LanguagePending => (_config.Current.Language == "en" ? "en" : "fr") != L.Language;
 
     public ICommand RestartCommand { get; }
+
+    public string Version => _updates.CurrentVersion;
+
+    public string UpdateStatus => _updates.StatusText;
+
+    public bool CanCheckUpdates => _updates.State is Updates.UpdateState.Idle or Updates.UpdateState.UpToDate or Updates.UpdateState.Failed;
+
+    public bool CanApplyUpdate => _updates.State == Updates.UpdateState.Ready;
+
+    public ICommand CheckUpdatesCommand { get; }
+
+    public ICommand ApplyUpdateCommand { get; }
+
+    /// <summary>« screenpilot » disponible dans les nouveaux terminaux.</summary>
+    public bool CommandLine
+    {
+        get => _commandLine;
+        set
+        {
+            if (!Set(ref _commandLine, value)) return;
+            try
+            {
+                CommandLineRegistration.Set(value);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+            {
+                _log.Warning(ex, "Modification du PATH impossible");
+                Set(ref _commandLine, CommandLineRegistration.IsEnabled());
+            }
+        }
+    }
+
+    public string CommandLineFolder => CommandLineRegistration.Folder;
 
     public ICommand OpenConfigFolderCommand { get; }
 

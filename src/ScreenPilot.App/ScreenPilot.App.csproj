@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -7,13 +7,21 @@
     <RootNamespace>ScreenPilot.App</RootNamespace>
     <StartupObject>ScreenPilot.App.Program</StartupObject>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <!-- Source des mises à jour (releases GitHub). Vide = mises à jour désactivées. -->
+    <UpdateRepository Condition="'$(UpdateRepository)' == ''">https://github.com/lfpoulain/ScreenPilot</UpdateRepository>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="UpdateRepository" Value="$(UpdateRepository)" />
+  </ItemGroup>
 
   <!-- Publication : dotnet publish -c Release -r win-x64 -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- Runtime embarqué au dernier correctif 8.0, pas celui du SDK de la machine de build. -->
+    <RuntimeFrameworkVersion>8.0.33</RuntimeFrameworkVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,6 +33,7 @@
     <PackageReference Include="Serilog" Version="4.2.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="6.0.0" />
     <PackageReference Include="System.CommandLine" Version="2.0.0" />
+    <PackageReference Include="Velopack" Version="1.2.0" />
     <PackageReference Include="WPF-UI" Version="4.0.3" />
   </ItemGroup>
 

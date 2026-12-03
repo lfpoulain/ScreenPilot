@@ -13,6 +13,7 @@ using ScreenPilot.App.Input;
 using ScreenPilot.App.Osd;
 using ScreenPilot.App.Settings;
 using ScreenPilot.App.Tray;
+
 using ScreenPilot.Core.Commands;
 using ScreenPilot.Core.Config;
 using ScreenPilot.Core.Ddc;
@@ -45,6 +46,7 @@ internal sealed class AppHost : IDisposable
     private readonly ProfileService _profiles;
     private readonly InputSwitcher _switcher;
     private readonly CliPipeServer _pipe;
+    private readonly Updates.UpdateService _updates;
     private SettingsWindow? _settings;
     private MonitorsSettingsViewModel? _settingsMonitors;
     private BrightnessSettingsViewModel? _settingsBrightness;
@@ -85,6 +87,10 @@ internal sealed class AppHost : IDisposable
         _profiles = new ProfileService(_commands, () => _config.Current, log);
         _switcher = new InputSwitcher(_commands, _profiles, _config, _osd, log);
         _pipe = new CliPipeServer(() => new AppCliHost(this, dispatcher), log);
+        _updates = new Updates.UpdateService(log, dispatcher);
+        _updates.UpdateReady += version => dispatcher.BeginInvoke(() =>
+            _osd.ShowMessage(Wpf.Ui.Controls.SymbolRegular.ArrowDownload24, L.F("ScreenPilot {0} est prêt", version),
+                L.T("Installé à la fermeture, ou tout de suite depuis Réglages > Général.")));
 
         _flyoutVm = new FlyoutViewModel(_registry, _commands, _brightness,
             switchInput: (m, input) => _switcher.SwitchAsync(m, input, showOsd: false),
@@ -130,6 +136,7 @@ internal sealed class AppHost : IDisposable
         ApplyInputSettings();
         _flyoutVm.RebuildProfiles();
         _pipe.Start();
+        _updates.Start();
         await RefreshAsync();
     }
 
@@ -147,7 +154,7 @@ internal sealed class AppHost : IDisposable
             _settingsProfiles = new ProfilesSettingsViewModel(_config, _commands, _profiles, name => _ = _switcher.ApplyProfileAsync(name));
             _settingsAdvanced = new AdvancedSettingsViewModel(_commands, _config, (m, input) => _switcher.SwitchAsync(m, input));
             _settings = new SettingsWindow(_settingsMonitors, _settingsBrightness, _settingsProfiles, _settingsShortcuts, _settingsAdvanced,
-                new GeneralSettingsViewModel(_config, _rootLog));
+                new GeneralSettingsViewModel(_config, _updates, _rootLog));
             _settings.Closed += (_, _) =>
             {
                 _settings = null;
@@ -167,6 +174,7 @@ internal sealed class AppHost : IDisposable
 
     public void Dispose()
     {
+        _updates.Dispose();
         _pipe.Dispose();
         _wheel.Dispose();
         _hotkeys.Dispose();

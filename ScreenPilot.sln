@@ -13,6 +13,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{DBE59FD3
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ScreenPilot.Core.Tests", "tests\ScreenPilot.Core.Tests\ScreenPilot.Core.Tests.csproj", "{D00FBD1D-D273-42E7-8E85-39A36E747E53}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ScreenPilot.Shim", "src\ScreenPilot.Shim\ScreenPilot.Shim.csproj", "{A75DBD4C-4F77-4989-8084-94F0B5A9A039}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -34,10 +36,15 @@ Global
 		{D00FBD1D-D273-42E7-8E85-39A36E747E53}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{D00FBD1D-D273-42E7-8E85-39A36E747E53}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{D00FBD1D-D273-42E7-8E85-39A36E747E53}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A75DBD4C-4F77-4989-8084-94F0B5A9A039}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A75DBD4C-4F77-4989-8084-94F0B5A9A039}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A75DBD4C-4F77-4989-8084-94F0B5A9A039}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A75DBD4C-4F77-4989-8084-94F0B5A9A039}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{92E70222-511E-4AD5-8814-F588B7FA7B9F} = {3492FDA1-A0BB-49FC-8158-01CB62C3C3D1}
 		{D0402CD7-3D8D-4D44-8372-9331E77770AA} = {3492FDA1-A0BB-49FC-8158-01CB62C3C3D1}
 		{D00FBD1D-D273-42E7-8E85-39A36E747E53} = {DBE59FD3-6A4B-43DF-B6CC-7BFA68B0B38D}
+		{A75DBD4C-4F77-4989-8084-94F0B5A9A039} = {3492FDA1-A0BB-49FC-8158-01CB62C3C3D1}
 	EndGlobalSection
 EndGlobal

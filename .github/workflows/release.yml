@@ -1,0 +1,26 @@
+name: Release
+
+# Pousser un tag vX.Y.Z construit l'installeur, la version portable et les paquets de mise à jour,
+# puis publie la release : les ScreenPilot installés la trouvent et se mettent à jour d'eux-mêmes.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Outil Velopack
+        run: dotnet tool install -g vpk --version 1.2.0
+      - name: Construire et publier
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./build/release.ps1 -Version $env:GITHUB_REF_NAME.TrimStart('v') -Publish
