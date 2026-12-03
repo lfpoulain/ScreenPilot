@@ -18,7 +18,7 @@ public final class CliOutput: @unchecked Sendable {
     public func error(_ text: String) { writeErr(text + "\n") }
 }
 
-/// CLI `screenpilot list | input | brightness | caps | vcp`, mêmes commandes et codes de sortie que sous Windows.
+/// CLI `screenpilot list | input | brightness | caps | vcp | profile`, mêmes commandes et codes de sortie que sous Windows.
 /// Le relais vers l'app (quand elle tourne) arrive à l'étape 5 : ici le CLI pilote le DDC lui-même.
 public enum CliRunner {
     public static let exitOk: Int32 = 0
@@ -38,6 +38,7 @@ public enum CliRunner {
       screenpilot caps <écran> [--refresh]     Chaîne capabilities brute (cache, ou relue avec --refresh)
       screenpilot vcp <écran> get <code>       Mode avancé : lit un code VCP (0x10, 60…)
       screenpilot vcp <écran> set <code> <v>   Mode avancé : écrit un code VCP (décimal ou 0x…)
+      screenpilot profile <nom>                Applique un profil
 
     <écran> : index (0, 1…), clé (AUS-2760-…), nom choisi, nom EDID ou modèle.
 
@@ -50,6 +51,7 @@ public enum CliRunner {
     Codes de sortie : 0 succès, 1 écran introuvable, 2 pas de réponse DDC, 3 argument invalide.
     """
 
+    /// CLI autonome : il énumère et pilote les écrans lui-même.
     /// - Parameter makeBackend: backend réel ou simulé selon `--fake-monitors`.
     public static func run(
         _ arguments: [String],
@@ -57,7 +59,22 @@ public enum CliRunner {
         config: AppConfig? = nil,
         cache: CapabilitiesCache? = CapabilitiesCache(),
         timing: DdcTiming = .default,
-        makeBackend: (Bool) -> DdcBackend
+        makeBackend: @escaping (Bool) -> DdcBackend
+    ) async -> Int32 {
+        await run(arguments, output: output) { fake in
+            let store = config == nil ? ConfigStore() : nil
+            if let problem = store?.loadError { output.error(problem) }
+            let registry = MonitorRegistry(backend: makeBackend(fake), cache: fake ? nil : cache, timing: timing)
+            registry.refresh()
+            return CliEnvironment(registry: registry, config: config ?? store?.current ?? AppConfig())
+        }
+    }
+
+    /// Exécution sur un environnement donné : local, ou celui de l'app quand le CLI lui transmet la commande.
+    public static func run(
+        _ arguments: [String],
+        output: CliOutput,
+        environment: (Bool) -> CliEnvironment
     ) async -> Int32 {
         var json = false
         var fake = false
@@ -89,13 +106,7 @@ public enum CliRunner {
         }
         let args = Array(positional.dropFirst())
 
-        let store = config == nil ? ConfigStore() : nil
-        if let problem = store?.loadError { output.error(problem) }
-        let context = Context(
-            json: json,
-            output: output,
-            config: config ?? store?.current ?? AppConfig(),
-            registry: MonitorRegistry(backend: makeBackend(fake), cache: fake ? nil : cache, timing: timing))
+        let context = Context(json: json, output: output, environment: environment(fake))
 
         switch command {
         case "list":
@@ -113,6 +124,9 @@ public enum CliRunner {
         case "vcp":
             guard (3...4).contains(args.count) else { return context.invalid("Attendu : screenpilot vcp <écran> get|set <code> [valeur]") }
             return await context.vcp(args[0], args[1], args[2], args.count == 4 ? args[3] : nil)
+        case "profile":
+            guard !args.isEmpty else { return context.invalid("Attendu : screenpilot profile <nom>") }
+            return await context.profile(args.joined(separator: " "))
         default:
             return context.invalid("Commande inconnue : \(command)")
         }
@@ -123,15 +137,14 @@ public enum CliRunner {
     private struct Context {
         let json: Bool
         let output: CliOutput
-        let config: AppConfig
-        let registry: MonitorRegistry
+        let environment: CliEnvironment
+        var config: AppConfig { environment.config }
+        var registry: MonitorRegistry { environment.registry }
 
-        init(json: Bool, output: CliOutput, config: AppConfig, registry: MonitorRegistry) {
+        init(json: Bool, output: CliOutput, environment: CliEnvironment) {
             self.json = json
             self.output = output
-            self.config = config
-            self.registry = registry
-            registry.refresh()
+            self.environment = environment
         }
 
         func invalid(_ message: String) -> Int32 {
@@ -158,13 +171,17 @@ public enum CliRunner {
         }
 
         func requireDdc(_ entry: MonitorEntry) async -> Int32? {
+            // Un écran détaché se ramène par sa file conservée.
+            if entry.isDetached { return nil }
             guard await registry.ensureDetected(entry) == .noDdc else { return nil }
             output.error("\(nameOf(entry)) ne répond pas en DDC/CI (désactivé dans le menu de l'écran ? adaptateur, dock ?).")
             return CliRunner.exitNoDdcResponse
         }
 
         func ddcFailure(_ entry: MonitorEntry, _ error: Error) -> Int32 {
-            output.error("\(nameOf(entry)) : pas de réponse DDC (\(error)).")
+            output.error(entry.isDetached
+                ? "\(nameOf(entry)) : retour impossible depuis ce Mac, l'écran n'écoute plus sur l'entrée qu'il a quittée (\(error))."
+                : "\(nameOf(entry)) : pas de réponse DDC (\(error)).")
             return CliRunner.exitNoDdcResponse
         }
 
@@ -203,6 +220,8 @@ public enum CliRunner {
                 let source: String
                 if state.status == .noDdc {
                     source = "non pilotable (DDC/CI désactivé dans le menu de l'écran ? adaptateur, dock ?)"
+                } else if state.status == .onOtherSource {
+                    source = "sur une autre source"
                 } else if let input = state.input {
                     source = DisplayNames.inputLabel(config, key: entry.key, code: input)
                 } else {
@@ -229,7 +248,7 @@ public enum CliRunner {
             }
             if let refused = await requireDdc(entry) { return refused }
             do {
-                try await registry.setInput(entry, code: code)
+                try await environment.switchInput(entry, code)
                 if json { writeJson(Report.monitor(entry, config: config)) }
                 else { output.line("\(nameOf(entry)) -> \(DisplayNames.inputLabel(config, key: entry.key, code: code))") }
                 return CliRunner.exitOk
@@ -313,7 +332,7 @@ public enum CliRunner {
             if let refused = await requireDdc(entry) { return refused }
             do {
                 if set {
-                    if code == VcpCodes.inputSource && value <= 0xFF { try await registry.setInput(entry, code: UInt8(value)) }
+                    if code == VcpCodes.inputSource && value <= 0xFF { try await environment.switchInput(entry, UInt8(value)) }
                     else { try await registry.writeVcp(entry, code: code, value: value) }
                 }
                 let read = try await registry.readVcp(entry, code: code)
@@ -333,6 +352,26 @@ public enum CliRunner {
             } catch {
                 return ddcFailure(entry, error)
             }
+        }
+
+        func profile(_ name: String) async -> Int32 {
+            let result = await environment.applyProfile(name)
+            guard result.found else {
+                let names = config.profiles.keys.sorted().joined(separator: ", ")
+                output.error("Profil introuvable : « \(name) ». Profils : \(names.isEmpty ? "aucun" : names)")
+                return CliRunner.exitInvalidArgument
+            }
+            if json {
+                writeJson([
+                    "profile": result.profile,
+                    "applied": result.allApplied,
+                    "steps": result.steps.map { ["monitor": $0.monitorName, "key": $0.monitorKey, "applied": $0.applied, "detail": $0.detail] as [String: Any] },
+                ])
+            } else {
+                output.line("Profil « \(result.profile) » :")
+                for step in result.steps { output.line("  \(step.applied ? "ok" : "--")  \(step.monitorName) : \(step.detail)") }
+            }
+            return result.steps.contains { $0.detail == ProfileService.noDdcResponse } ? CliRunner.exitNoDdcResponse : CliRunner.exitOk
         }
 
         private func writeTable(_ headers: [String], _ rows: [[String]]) {
@@ -402,5 +441,24 @@ enum Report {
         guard let t = text?.trimmingCharacters(in: .whitespaces), !t.isEmpty else { return nil }
         if t.lowercased().hasPrefix("0x") { return UInt32(t.dropFirst(2), radix: 16) }
         return t.allSatisfy(\.isNumber) ? UInt32(t) : nil
+    }
+}
+
+/// Ce sur quoi les commandes agissent : les écrans, la config, et les actions que l'app enrichit
+/// (retour automatique et OSD pour une source, profils).
+public struct CliEnvironment {
+    public let registry: MonitorRegistry
+    public let config: AppConfig
+    public var switchInput: (MonitorEntry, UInt8) async throws -> Void
+    public var applyProfile: (String) async -> ProfileResult
+
+    public init(registry: MonitorRegistry, config: AppConfig,
+                switchInput: ((MonitorEntry, UInt8) async throws -> Void)? = nil,
+                applyProfile: ((String) async -> ProfileResult)? = nil) {
+        self.registry = registry
+        self.config = config
+        self.switchInput = switchInput ?? { entry, code in _ = try await registry.setInput(entry, code: code) }
+        let profiles = ProfileService(registry: registry, config: { config })
+        self.applyProfile = applyProfile ?? { name in await profiles.apply(name) }
     }
 }

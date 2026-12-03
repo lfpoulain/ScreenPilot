@@ -10,6 +10,10 @@ public final class FakeDdcBackend: DdcBackend, @unchecked Sendable {
         /// Échecs à simuler avant que la commande suivante réussisse.
         public var failuresBeforeSuccess = 0
         public var responds: Bool
+        /// Faux : l'écran n'apparaît plus dans l'énumération (parti sur une autre source).
+        public var connected = true
+        /// Source de ce Mac : passer sur une autre source « débranche » l'écran, comme un vrai.
+        public var homeInput: UInt8?
         public private(set) var writes: [(code: UInt8, value: UInt32)] = []
 
         public init(edid: EdidInfo, capabilities: String?, values: [UInt8: UInt32], maximums: [UInt8: UInt32] = [:], responds: Bool = true) {
@@ -50,7 +54,9 @@ public final class FakeDdcBackend: DdcBackend, @unchecked Sendable {
     }
 
     public func enumerate() -> [PhysicalMonitor] {
-        monitors.enumerated().map { PhysicalMonitor(index: $0.offset, edid: $0.element.edid, handle: $0.element) }
+        locked {
+            monitors.filter(\.connected).enumerated().map { PhysicalMonitor(index: $0.offset, edid: $0.element.edid, handle: $0.element) }
+        }
     }
 
     public func getVcp(_ monitor: PhysicalMonitor, code: UInt8) throws -> VcpValue {
@@ -66,6 +72,7 @@ public final class FakeDdcBackend: DdcBackend, @unchecked Sendable {
         locked {
             fake.values[code] = value
             fake.recordWrite(code, value)
+            if code == VcpCodes.inputSource, let home = fake.homeInput { fake.connected = UInt8(value & 0xFF) == home }
         }
     }
 

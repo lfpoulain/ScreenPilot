@@ -5,6 +5,8 @@ public enum MonitorStatus: String, Sendable {
     case ok
     /// L'écran ne répond pas en DDC/CI (désactivé dans son menu, adaptateur, dock).
     case noDdc
+    /// Disparu juste après un changement de source lancé d'ici : il affiche une autre machine.
+    case onOtherSource
 }
 
 /// Dernier état connu d'un écran.
@@ -21,7 +23,6 @@ public struct MonitorState: Equatable, Sendable {
 
 /// Un écran énuméré, avec sa file de commandes.
 public final class MonitorEntry: @unchecked Sendable {
-    public let index: Int
     public let key: MonitorKey
     /// Nom de l'EDID (« PA27A »).
     public let edidName: String
@@ -29,15 +30,43 @@ public final class MonitorEntry: @unchecked Sendable {
     public let queue: MonitorQueue
 
     private let lock = NSLock()
+    private var _index: Int
     private var _capabilities: MonitorCapabilities?
     private var _state = MonitorState()
+    private var _isDetached = false
+    private var _returnInput: UInt8?
+    private var _returnFailed = false
 
     init(index: Int, key: MonitorKey, physical: PhysicalMonitor, queue: MonitorQueue) {
-        self.index = index
+        _index = index
         self.key = key
         edidName = physical.name
         self.physical = physical
         self.queue = queue
+    }
+
+    /// Rang affiché (0, 1…) ; les écrans détachés viennent après les écrans branchés.
+    public internal(set) var index: Int {
+        get { lock.sync { _index } }
+        set { lock.sync { _index = newValue } }
+    }
+
+    /// Écran parti sur une autre source et disparu de macOS : gardé pour pouvoir le ramener.
+    public internal(set) var isDetached: Bool {
+        get { lock.sync { _isDetached } }
+        set { lock.sync { _isDetached = newValue } }
+    }
+
+    /// Source de ce Mac, à renvoyer pour ramener un écran détaché.
+    public internal(set) var returnInput: UInt8? {
+        get { lock.sync { _returnInput } }
+        set { lock.sync { _returnInput = newValue } }
+    }
+
+    /// Dernier essai de retour sans réponse : l'écran n'écoute plus sur l'entrée qu'il a quittée.
+    public internal(set) var returnFailed: Bool {
+        get { lock.sync { _returnFailed } }
+        set { lock.sync { _returnFailed = newValue } }
     }
 
     public var capabilities: MonitorCapabilities? {
@@ -66,6 +95,10 @@ public final class MonitorRegistry: @unchecked Sendable {
     private let log: Log
     private let lock = NSLock()
     private var entries: [MonitorEntry] = []
+    private var recentSwitches: [MonitorKey: (at: Date, previous: UInt8?)] = [:]
+
+    /// Un écran qui disparaît moins de ce délai après un changement de source est gardé détaché.
+    public var detachWindow: TimeInterval = 90
 
     public init(backend: DdcBackend, cache: CapabilitiesCache?, timing: DdcTiming = .default, log: Log = .shared) {
         self.backend = backend
@@ -76,11 +109,15 @@ public final class MonitorRegistry: @unchecked Sendable {
 
     public var monitors: [MonitorEntry] { lock.sync { entries } }
 
-    /// Ré-énumère les écrans ; les files des écrans précédents sont arrêtées.
+    /// Ré-énumère les écrans. Un écran qui disparaît juste après un changement de source lancé d'ici est gardé
+    /// « détaché » avec sa file, pour pouvoir le ramener ; les files des autres écrans précédents sont arrêtées.
     public func refresh() {
+        let previous = monitors
+        let keep = previous.filter { $0.isDetached || recentSwitch($0.key) != nil }
+
         let physicals = backend.enumerate()
         var seen = Set<MonitorKey>()
-        let fresh = physicals.map { physical -> MonitorEntry in
+        var result = physicals.map { physical -> MonitorEntry in
             var key = MonitorKey.from(edid: physical.edid, index: physical.index)
             // Deux écrans identiques sans série distincte : le rang les sépare.
             if !seen.insert(key).inserted {
@@ -90,19 +127,62 @@ public final class MonitorRegistry: @unchecked Sendable {
             let queue = MonitorQueue(backend: backend, physical: physical, label: physical.name, timing: timing, log: log)
             return MonitorEntry(index: physical.index, key: key, physical: physical, queue: queue)
         }
-        let old = lock.sync { () -> [MonitorEntry] in
-            let previous = entries
-            entries = fresh
-            return previous
+
+        var stillUsed = Set<ObjectIdentifier>()
+        for old in keep where !seen.contains(old.key) {
+            if !old.isDetached {
+                old.isDetached = true
+                old.returnInput = recentSwitch(old.key)?.previous
+                old.returnFailed = false
+                log.info("\(old.edidName) a disparu après un changement de source : gardé détaché")
+            }
+            old.index = result.count
+            old.update { $0.status = .onOtherSource }
+            result.append(old)
+            stillUsed.insert(ObjectIdentifier(old))
         }
-        for entry in old { entry.queue.stop() }
-        log.debug("Écrans : \(fresh.map { "\($0.edidName) [\($0.key)]" }.joined(separator: ", "))")
+
+        lock.sync { entries = result }
+        for entry in previous where !stillUsed.contains(ObjectIdentifier(entry)) { entry.queue.stop() }
+        log.debug("Écrans : \(result.map { "\($0.edidName) [\($0.key)]\($0.isDetached ? " détaché" : "")" }.joined(separator: ", "))")
+    }
+
+    /// À appeler après chaque changement de source réussi (voir `detachWindow`).
+    /// Plusieurs bascules successives : la source d'origine (celle de ce Mac) est gardée.
+    public func noteInputSwitch(_ entry: MonitorEntry, previous: UInt8?) {
+        lock.sync {
+            let origin: UInt8?
+            if let existing = recentSwitches[entry.key], Date().timeIntervalSince(existing.at) < detachWindow {
+                origin = existing.previous ?? previous
+            } else {
+                origin = previous
+            }
+            recentSwitches[entry.key] = (Date(), origin)
+        }
+    }
+
+    /// Résultat d'un essai de retour d'un écran détaché.
+    public func noteReturnResult(_ entry: MonitorEntry, succeeded: Bool) {
+        guard entry.isDetached else { return }
+        entry.returnFailed = !succeeded
+    }
+
+    private func recentSwitch(_ key: MonitorKey) -> (at: Date, previous: UInt8?)? {
+        lock.sync { () -> (at: Date, previous: UInt8?)? in
+            guard let s = recentSwitches[key], Date().timeIntervalSince(s.at) < detachWindow else { return nil }
+            return s
+        }
+    }
+
+    public func entry(for key: MonitorKey) -> MonitorEntry? {
+        monitors.first { $0.key == key }
     }
 
     /// Détection DDC, une fois par énumération : capabilities en cache = pilotable sans échange ;
     /// sinon lecture des capabilities puis d'une luminosité.
     @discardableResult
     public func ensureDetected(_ entry: MonitorEntry) async -> MonitorStatus {
+        if entry.isDetached { return .onOtherSource }
         if entry.state.status != .unknown { return entry.state.status }
 
         if let cached = cache?.load(entry.key) {
@@ -166,6 +246,16 @@ public final class MonitorRegistry: @unchecked Sendable {
         }
     }
 
+    /// Source relue sur l'écran (il a pu en changer seul, ou par son propre menu).
+    public func readInput(_ entry: MonitorEntry) async throws -> UInt8 {
+        let value = try await entry.queue.getVcp(VcpCodes.inputSource)
+        return entry.update {
+            $0.status = .ok
+            $0.inputRaw = value.current
+            $0.input = UInt8(value.current & 0xFF)
+        }.input!
+    }
+
     /// Luminosité absolue (0-100 % du maximum annoncé) ou relative (+N / -N points de pourcentage).
     @discardableResult
     public func setBrightness(_ entry: MonitorEntry, percent: Int, relative: Bool) async throws -> MonitorState {
@@ -208,7 +298,7 @@ public final class MonitorRegistry: @unchecked Sendable {
         }
         try await entry.queue.setVcp(VcpCodes.inputSource, value: UInt32(code))
         return entry.update {
-            $0.status = .ok
+            if $0.status != .onOtherSource { $0.status = .ok }
             $0.input = code
             $0.inputRaw = UInt32(code)
         }

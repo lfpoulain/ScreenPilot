@@ -143,8 +143,9 @@ public final class AVServiceBackend: DdcBackend, @unchecked Sendable {
 
         let manufacturer = product["ManufacturerID"] as? String ?? ""
         let productId = (product["ProductID"] as? NSNumber)?.intValue ?? 0
+        let numeric = (product["SerialNumber"] as? NSNumber)?.uint32Value ?? 0
         var serial = (product["AlphanumericSerialNumber"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if serial.isEmpty, let numeric = (product["SerialNumber"] as? NSNumber)?.uint32Value, numeric != 0 {
+        if serial.isEmpty, numeric != 0 {
             serial = String(numeric)
         }
         let productName = (product["ProductName"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -152,7 +153,8 @@ public final class AVServiceBackend: DdcBackend, @unchecked Sendable {
             manufacturer: manufacturer,
             productCode: String(format: "%04X", productId & 0xFFFF),
             serial: serial,
-            productName: productName)
+            productName: productName,
+            numericSerial: numeric)
     }
 }
 #endif

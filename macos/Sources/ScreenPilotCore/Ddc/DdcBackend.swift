@@ -22,12 +22,31 @@ public struct EdidInfo: Equatable, Sendable {
     /// Série alphanumérique de l'EDID, à défaut la série numérique ; vide si l'écran n'en a pas.
     public var serial: String
     public var productName: String
+    /// Série numérique de l'EDID (0 si absente), pour retrouver l'écran côté CoreGraphics.
+    public var numericSerial: UInt32
 
-    public init(manufacturer: String, productCode: String, serial: String, productName: String) {
+    public init(manufacturer: String, productCode: String, serial: String, productName: String, numericSerial: UInt32 = 0) {
         self.manufacturer = manufacturer
         self.productCode = productCode
         self.serial = serial
         self.productName = productName
+        self.numericSerial = numericSerial
+    }
+
+    /// Code produit numérique (celui de `CGDisplayModelNumber`).
+    public var productId: UInt32 { UInt32(productCode, radix: 16) ?? 0 }
+
+    /// Fabricant au format de `CGDisplayVendorNumber` : trois lettres PNP sur 5 bits chacune (« AUS » = 0x06B3).
+    public var vendorNumber: UInt32 {
+        let letters = Array(manufacturer.uppercased().unicodeScalars)
+        guard letters.count == 3, letters.allSatisfy({ $0.value >= 65 && $0.value <= 90 }) else { return 0 }
+        return letters.reduce(0) { ($0 << 5) | ($1.value - 64) }
+    }
+
+    /// Même écran que celui que CoreGraphics décrit par ces numéros ? La série n'est comparée que si les deux en ont une.
+    public func matches(vendor: UInt32, model: UInt32, serial: UInt32) -> Bool {
+        guard vendor == vendorNumber, model == productId else { return false }
+        return numericSerial == 0 || serial == 0 || serial == numericSerial
     }
 }
 
