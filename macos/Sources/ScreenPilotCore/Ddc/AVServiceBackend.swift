@@ -15,8 +15,8 @@ public final class AVServiceBackend: DdcBackend, @unchecked Sendable {
     }
 
     private final class Service {
-        let ref: IOAVServiceRef
-        init(_ ref: IOAVServiceRef) { self.ref = ref }
+        let ref: IOAVService
+        init(_ ref: IOAVService) { self.ref = ref }
     }
 
     public func enumerate() -> [PhysicalMonitor] {
@@ -101,12 +101,12 @@ public final class AVServiceBackend: DdcBackend, @unchecked Sendable {
 
     // MARK: - I2C
 
-    private func serviceOf(_ monitor: PhysicalMonitor) throws -> IOAVServiceRef {
+    private func serviceOf(_ monitor: PhysicalMonitor) throws -> IOAVService {
         guard let service = monitor.handle as? Service else { throw DdcError.noResponse("écran d'un autre backend") }
         return service.ref
     }
 
-    private func write(_ service: IOAVServiceRef, _ packet: [UInt8]) throws {
+    private func write(_ service: IOAVService, _ packet: [UInt8]) throws {
         var bytes = packet
         let result = bytes.withUnsafeMutableBytes { buffer in
             IOAVServiceWriteI2C(service, DdcPacket.chipAddress, DdcPacket.hostAddress, buffer.baseAddress!, UInt32(buffer.count))
@@ -114,7 +114,7 @@ public final class AVServiceBackend: DdcBackend, @unchecked Sendable {
         guard result == kIOReturnSuccess else { throw DdcError.noResponse(String(format: "écriture I2C 0x%08X", result)) }
     }
 
-    private func read(_ service: IOAVServiceRef, count: Int) throws -> [UInt8] {
+    private func read(_ service: IOAVService, count: Int) throws -> [UInt8] {
         var bytes = [UInt8](repeating: 0, count: count)
         let result = bytes.withUnsafeMutableBytes { buffer in
             IOAVServiceReadI2C(service, DdcPacket.chipAddress, 0, buffer.baseAddress!, UInt32(buffer.count))
