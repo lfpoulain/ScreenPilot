@@ -220,6 +220,31 @@ public sealed class RegistryAndCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Live_brightness_updates_state_at_once_and_writes_only_the_last_value()
+    {
+        var backend = FastDefault();
+        var (registry, commands, state) = Create(backend);
+        using (registry)
+        {
+            await registry.RefreshAsync();
+            var proart = registry.Monitors[0];
+            await commands.ReadStateAsync(proart);
+
+            Task last = Task.CompletedTask;
+            for (var v = 51; v <= 90; v++)
+            {
+                last = commands.SetBrightnessLiveAsync(proart, v);
+                Assert.Equal(v, state.Get(proart.Key).Brightness);
+            }
+            await last;
+        }
+
+        var writes = backend.Calls.Where(c => c.Operation == "set").ToList();
+        Assert.InRange(writes.Count, 1, 3);
+        Assert.Equal(90u, backend.Monitors[0].Values[VcpCodes.Brightness].Current);
+    }
+
+    [Fact]
     public async Task State_changes_are_published()
     {
         var (registry, commands, state) = Create(FastDefault());

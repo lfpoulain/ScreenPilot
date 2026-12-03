@@ -1,0 +1,199 @@
+using System.Collections.ObjectModel;
+using System.Windows.Threading;
+using ScreenPilot.App.Infrastructure;
+using ScreenPilot.Core.Commands;
+using ScreenPilot.Core.Monitors;
+using Serilog;
+
+namespace ScreenPilot.App.Flyout;
+
+public sealed class FlyoutViewModel : ObservableObject
+{
+    private readonly MonitorRegistry _registry;
+    private readonly CommandService _commands;
+    private readonly ILogger _log;
+    private readonly Dispatcher _dispatcher;
+    private readonly DispatcherTimer _allSnapshotReset;
+    private Dictionary<MonitorCardViewModel, double>? _allSnapshot;
+    private double _allBrightness;
+    private bool _linkProportional;
+    private bool _isBusy;
+    private bool _isOpen;
+    private bool _refreshing;
+    private bool _refreshAgain;
+    private bool _applyingAll;
+    private DateTime _lastAllChange = DateTime.MinValue;
+
+    public FlyoutViewModel(MonitorRegistry registry, CommandService commands, StateStore state, ILogger log, Dispatcher dispatcher)
+    {
+        _registry = registry;
+        _commands = commands;
+        _log = log.ForContext<FlyoutViewModel>();
+        _dispatcher = dispatcher;
+        _allSnapshotReset = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = TimeSpan.FromSeconds(1) };
+        _allSnapshotReset.Tick += (_, _) =>
+        {
+            _allSnapshotReset.Stop();
+            _allSnapshot = null;
+        };
+
+        // Le StateStore publie depuis les threads DDC : on repasse sur le thread UI.
+        state.Changed += s =>
+        {
+            if (_dispatcher.CheckAccess()) OnStateChanged(s);
+            else _dispatcher.BeginInvoke(() => OnStateChanged(s));
+        };
+    }
+
+    public ObservableCollection<MonitorCardViewModel> Monitors { get; } = new();
+
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set => Set(ref _isBusy, value);
+    }
+
+    public bool IsEmpty => Monitors.Count == 0 && !IsBusy;
+
+    /// <summary>Slider « tous les écrans » : visible dès que deux écrans sont pilotables.</summary>
+    public bool ShowAllSlider => Monitors.Count(m => m.IsControllable && m.HasBrightness) > 1;
+
+    /// <summary>
+    /// Pourcentage commun. Mode identique : chaque écran prend ce pourcentage.
+    /// Mode proportionnel : chaque écran garde son écart relatif, mesuré au début du geste.
+    /// </summary>
+    public double AllBrightness
+    {
+        get => _allBrightness;
+        set
+        {
+            if (!Set(ref _allBrightness, Math.Round(value)) || _applyingAll) return;
+            _lastAllChange = DateTime.UtcNow;
+            ApplyAll(_allBrightness);
+        }
+    }
+
+    public bool LinkProportional
+    {
+        get => _linkProportional;
+        set => Set(ref _linkProportional, value);
+    }
+
+    public void OnOpened()
+    {
+        _isOpen = true;
+        if (!_refreshing) _ = ReadAllAsync();
+    }
+
+    public void OnClosed() => _isOpen = false;
+
+    /// <summary>Ré-énumère, reconstruit les cartes, détecte le DDC et relit l'état si le flyout est ouvert.</summary>
+    public async Task RefreshAsync()
+    {
+        if (_refreshing)
+        {
+            _refreshAgain = true;
+            return;
+        }
+
+        _refreshing = true;
+        IsBusy = true;
+        Raise(nameof(IsEmpty));
+        try
+        {
+            do
+            {
+                _refreshAgain = false;
+                await _registry.RefreshAsync();
+                Rebuild();
+                await _registry.EnsureAllDetectedAsync();
+                if (_isOpen) await ReadAllAsync();
+            }
+            while (_refreshAgain);
+        }
+        catch (Exception ex)
+        {
+            _log.Error(ex, "Rafraîchissement des écrans en échec");
+        }
+        finally
+        {
+            _refreshing = false;
+            IsBusy = false;
+            Raise(nameof(IsEmpty));
+        }
+    }
+
+    private async Task ReadAllAsync()
+    {
+        await Task.WhenAll(Monitors.ToList().Select(m => m.ReadAsync()));
+        UpdateAllFromCards();
+    }
+
+    private void Rebuild()
+    {
+        foreach (var card in Monitors) card.UserChangedBrightness -= OnCardChanged;
+        Monitors.Clear();
+        foreach (var entry in _registry.Monitors)
+        {
+            var card = new MonitorCardViewModel(entry, _commands, _commands.State.Get(entry.Key), _log);
+            card.UserChangedBrightness += OnCardChanged;
+            Monitors.Add(card);
+        }
+        _allSnapshot = null;
+        Raise(nameof(ShowAllSlider));
+        Raise(nameof(IsEmpty));
+    }
+
+    private void OnStateChanged(MonitorState state)
+    {
+        var card = Monitors.FirstOrDefault(m => m.Key == state.Key);
+        if (card is null) return;
+        card.ApplyState(state);
+        Raise(nameof(ShowAllSlider));
+        UpdateAllFromCards();
+    }
+
+    private void OnCardChanged(MonitorCardViewModel card) => UpdateAllFromCards();
+
+    private void ApplyAll(double percent)
+    {
+        var cards = Monitors.Where(m => m.IsControllable && m.HasBrightness).ToList();
+        if (cards.Count == 0) return;
+
+        if (!LinkProportional)
+        {
+            foreach (var card in cards) card.SetPercent(percent);
+            return;
+        }
+
+        // Proportionnel : instantané des pourcentages au début du geste, remis à zéro après 1 s sans mouvement.
+        _allSnapshot ??= cards.ToDictionary(c => c, c => c.BrightnessPercent);
+        _allSnapshotReset.Stop();
+        _allSnapshotReset.Start();
+        var reference = _allSnapshot.Values.Average();
+        foreach (var card in cards)
+        {
+            var start = _allSnapshot.TryGetValue(card, out var s) ? s : reference;
+            var target = reference <= 0 ? percent : start * percent / reference;
+            card.SetPercent(Math.Clamp(target, 0, 100));
+        }
+    }
+
+    /// <summary>Le slider commun affiche la moyenne des écrans, sauf pendant que l'utilisateur le manipule.</summary>
+    private void UpdateAllFromCards()
+    {
+        if (DateTime.UtcNow - _lastAllChange < TimeSpan.FromSeconds(1)) return;
+        var cards = Monitors.Where(m => m.IsControllable && m.HasBrightness).ToList();
+        if (cards.Count == 0) return;
+
+        _applyingAll = true;
+        try
+        {
+            AllBrightness = cards.Average(c => c.BrightnessPercent);
+        }
+        finally
+        {
+            _applyingAll = false;
+        }
+    }
+}

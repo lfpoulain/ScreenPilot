@@ -94,6 +94,31 @@ public sealed class CommandService
         return _state.Update(monitor.Key, s => s with { Status = MonitorStatus.Ok, Input = input, InputRaw = input });
     }
 
+    /// <summary>
+    /// Luminosité en continu (slider, molette) : l'état est mis à jour tout de suite (UI optimiste),
+    /// l'écriture DDC est fusionnée par la file (dernière valeur seulement, 10 écritures/s max).
+    /// </summary>
+    public Task SetBrightnessLiveAsync(MonitorEntry monitor, int value)
+    {
+        var max = _state.Get(monitor.Key).BrightnessMax ?? 100;
+        var target = Math.Clamp(value, 0, max);
+        _state.Update(monitor.Key, s => s with { Brightness = target });
+        return WriteAsync();
+
+        async Task WriteAsync()
+        {
+            try
+            {
+                await monitor.Queue.SetCoalesced(VcpCodes.Brightness, (uint)target).ConfigureAwait(false);
+            }
+            catch (DdcException)
+            {
+                _state.Update(monitor.Key, s => s with { Status = MonitorStatus.NoResponse });
+                throw;
+            }
+        }
+    }
+
     /// <summary>Luminosité absolue ou relative (« +10 »), bornée à [0, max annoncé].</summary>
     public async Task<MonitorState> SetBrightnessAsync(MonitorEntry monitor, int value, bool relative, CancellationToken ct = default)
     {

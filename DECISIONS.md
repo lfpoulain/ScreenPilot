@@ -21,6 +21,24 @@ Une ligne par décision prise hors de la spec, la plus récente en bas.
 - Publication non compressée (155 Mo) : `EnableCompressionInSingleFile` diviserait la taille par ~2 mais décompresse à chaque lancement, ce qui pénalise le CLI. À réévaluer avec Velopack (étape 6).
 - Dépendances ajoutées : Serilog (Core), Serilog.Sinks.File, System.CommandLine 2.0.0, System.Management ; xUnit pour les tests. Toutes listées dans la stack.
 
+## Étape 2 – Zone de notification + flyout
+
+- Versions : WPF-UI 4.0.3 et H.NotifyIcon.Wpf 2.3.0 (versions établies, pas les toutes dernières).
+- Mode app si aucun argument ou seulement `--fake-monitors` ; tout autre argument = CLI. `App.xaml` compilé en Page pour que `Program.Main` reste le seul point d'entrée.
+- Instance unique : mutex `Local\ScreenPilot.Instance` (`ScreenPilot.Fake` en mode simulé, pour pouvoir les lancer côte à côte). Un second lancement sans argument ouvre le flyout de la première instance via un événement nommé, puis quitte. Le relais des arguments CLI attend le named pipe (étape 5) : d'ici là, CLI et app parlent DDC chacun de leur côté.
+- Icônes générées (glyphe écran + soleil) : blanche ou foncée selon le thème de la barre des tâches (`SystemUsesLightTheme`), mise à jour sur `WM_SETTINGCHANGE`/`ImmersiveColorSet`. Entrées .ico en DIB 32 bits (PNG seulement en 256 px) car System.Drawing ne lit pas les petites entrées PNG.
+- Flyout : `FluentWindow` acrylique, 380 px, ancré dans le coin de la zone de travail de l'écran sous le curseur, côté barre des tâches (bas, haut, gauche gérés). Positionné en pixels physiques puis une seconde fois après le changement de DPI éventuel.
+- Clic sur l'icône pendant que le flyout est ouvert : la perte de focus le ferme d'abord ; un clic dans les 300 ms suivant une fermeture ne le rouvre pas (sinon il clignote).
+- Slider : écriture fusionnée via `CommandService.SetBrightnessLiveAsync`, état mis à jour tout de suite ; pas de relecture après chaque geste (seulement à l'ouverture). Pendant 1 s après un geste, une relecture n'écrase pas le slider.
+- Slider « tous les écrans » : moyenne des pourcentages. Mode identique = même pourcentage partout. Mode proportionnel = chaque écran garde son rapport au pourcentage moyen, mesuré au début du geste (instantané remis à zéro après 1 s d'inactivité). Réglage non persisté avant l'étape 3.
+- Molette au-dessus d'une carte = ±5 (accélération et bornes à l'étape 4).
+- Chips de source : sources annoncées dans l'ordre de l'écran ; une source active hors liste (codes constructeur) reçoit sa propre chip. Changement optimiste, annulé si l'écran ne répond pas.
+- Écran qui disparaît après un changement de source : sa carte disparaît à la ré-énumération suivante. La carte « sur autre source » avec bouton retour est reportée à l'étape 5, avec le retour automatique (il faut garder le handle de l'ancien écran au-delà de la ré-énumération).
+- Ré-énumération sur `WM_DISPLAYCHANGE` et réveil (`WM_POWERBROADCAST`, PBT_APMRESUMEAUTOMATIC/SUSPEND) reçus par une fenêtre top-level cachée, debounce 2 s ; aussi depuis le menu « Rafraîchir les écrans ».
+- RAM : objectif < 60 Mo atteint en compactant le GC et en rendant la plage de travail 5 s après fermeture du flyout ou fin d'énumération. Mesuré en Release : 2 Mo au repos, 36 Mo flyout ouvert (plage de travail privée, colonne du Gestionnaire des tâches). CPU au repos : 0 ms sur 10 s.
+- `--render-flyout <png> [--theme light|dark]` (Debug uniquement) : rend le flyout hors écran pour vérifier la mise en page sans cliquer.
+- Menu clic droit réduit à : rafraîchir, ouvrir les logs, quitter. Profils et réglages arriveront avec leurs étapes.
+
 ## Matériel constaté sur le poste de dev
 
 - ASUS PA27A : clé `AUS-2760-<série>` (code produit 2760, pas 27A1), sources `0F 10 11 12 13`, source courante `0x0F` (max annoncé 0x14), luminosité 50/100. Lectures et écritures OK.
