@@ -6,3 +6,8 @@ obj/
 TestResults/
 publish/
 artifacts/
+
+# Swift (macos/)
+macos/.build/
+macos/.swiftpm/
+macos/*.tar.gz

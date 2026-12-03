@@ -106,6 +106,30 @@ Une ligne par décision prise hors de la spec, la plus récente en bas.
 - Fonds : Mica pour les réglages (fenêtre durable, comme les Paramètres de Windows), acrylique pour le flyout, le sélecteur et le retour automatique (fenêtres passagères).
 - Pages des réglages : `Foreground` posé sur chaque `Page` (la Frame de la NavigationView coupe l'héritage, d'où des titres noirs). Couleurs pilotées par un style ou un trigger : `TextBlock` standard, le `ui:TextBlock` imposant la sienne.
 
+## macOS – plan
+
+Réécriture native (Swift, barre des menus), dans `macos/` ; même format de config, mêmes profils, mêmes commandes `screenpilot`. Mac Apple Silicon uniquement, app signée Developer ID et notarisée.
+
+1. Noyau DDC (IOAVService) + CLI : `list`, `input`, `brightness`, `caps`, `vcp`.
+2. App de barre des menus : panneau façon flyout (cartes, slider, sources, tous les écrans), config partagée.
+3. Raccourcis globaux, molette avec modificateur, OSD.
+4. Profils, sélecteur de profils, retour automatique.
+5. Réglages, relais du CLI vers l'app.
+6. Release : app signée et notarisée, `.dmg`, mises à jour Sparkle depuis les releases GitHub.
+
+## macOS – Étape 1 – Noyau DDC + CLI
+
+- Swift Package sans dépendance (`macos/Package.swift`) : bibliothèque `ScreenPilotCore`, exécutable `screenpilot`, tests XCTest ; macOS 13 minimum (MenuBarExtra à l'étape 2). Compilé et testé par un runner GitHub macOS : le poste de dev est sous Windows, les essais réels se font sur le Mac de l'utilisateur.
+- DDC par `IOAVServiceCreateWithService` / `IOAVServiceReadI2C` / `IOAVServiceWriteI2C` (API privée d'IOKit, celle de MonitorControl, Lunar et m1ddc), déclarées dans une petite cible C (`CIOAVService`) pour un appel au format C.
+- Écrans trouvés dans le registre IOKit : chaque `DCPAVServiceProxy` de `Location = External` est rattaché au framebuffer (`AppleCLCD2` / `IOMobileFramebufferShim`) qui le précède, dont `DisplayAttributes` donne fabricant, produit, série et nom. L'écran intégré d'un portable est ignoré (luminosité système, pas de DDC).
+- Clé d'écran au format Windows : `AUS-2760-<série>` (code produit en hexa sur 4 chiffres, série alphanumérique de l'EDID, sinon série numérique, sinon `PORT<n>`), pour qu'une config se lise des deux côtés.
+- Trames : lecture `82 01 code` avec somme de contrôle sur 0x6E seul, écriture `84 03 code hi lo` et capabilities `83 F3 off` sur 0x6E ^ 0x51 (spec) ; c'est la variante éprouvée par MonitorControl sur Apple Silicon. Réponse vérifiée (opcode, code, somme 0x50) avant d'être acceptée : une réponse invalide part en nouvel essai.
+- Attente de 50 ms entre la demande et la lecture I2C, en plus des délais de la file (50 ms, 100 ms après écriture, essais à 100/200/400 ms), repris du noyau Windows.
+- File par écran : un thread et une condition, ordre FIFO, écritures fusionnées ; l'appelant attend par `async/await` sans bloquer.
+- Config lue dans `~/Library/Application Support/ScreenPilot/config.json` (`SCREENPILOT_CONFIG` pour en choisir une autre), mêmes noms de champs que sous Windows ; clés inconnues ignorées. Lecture seule à cette étape.
+- Cache des capabilities dans `~/Library/Caches/ScreenPilot/capabilities/`, une entrée par clé d'écran.
+- Journal DDC sur la sortie d'erreur avec `SCREENPILOT_DEBUG=1` (fichiers de journaux avec l'app, étape 2).
+
 ## Matériel constaté sur le poste de dev
 
 - ASUS PA27A : clé `AUS-2760-<série>` (code produit 2760, pas 27A1), sources `0F 10 11 12 13`, source courante `0x0F` (max annoncé 0x14), luminosité 50/100. Lectures et écritures OK.

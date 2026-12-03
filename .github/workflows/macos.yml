@@ -1,0 +1,34 @@
+name: macOS
+
+# Version Mac (dossier macos/) : compilation et tests sur un runner Apple Silicon,
+# puis l'exécutable screenpilot en artefact pour l'essayer sur un vrai Mac.
+on:
+  push:
+    branches: [main, macos]
+    paths: ['macos/**', '.github/workflows/macos.yml']
+  pull_request:
+    paths: ['macos/**', '.github/workflows/macos.yml']
+
+jobs:
+  build:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@v5
+      - name: Outils
+        run: swift --version
+      - name: Tests
+        run: swift test
+      - name: Compilation (release)
+        run: swift build -c release --arch arm64
+      - name: Archive du CLI
+        run: |
+          mkdir -p dist
+          cp .build/arm64-apple-macosx/release/screenpilot dist/
+          tar -czf screenpilot-macos-arm64.tar.gz -C dist screenpilot
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenpilot-macos-arm64
+          path: macos/screenpilot-macos-arm64.tar.gz
