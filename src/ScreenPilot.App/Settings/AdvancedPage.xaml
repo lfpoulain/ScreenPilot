@@ -8,7 +8,8 @@
     xmlns:local="clr-namespace:ScreenPilot.App.Settings"
     mc:Ignorable="d"
     d:DataContext="{d:DesignInstance Type=local:AdvancedSettingsViewModel}"
-    Title="Avancé">
+    Title="Avancé"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}">
 
     <Page.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
@@ -63,17 +64,19 @@
             </StackPanel>
         </Grid>
 
-        <ui:TextBlock Margin="90,16,0,0" FontFamily="Consolas" TextWrapping="Wrap" Text="{Binding Result}"
-                      Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibility}}">
-            <ui:TextBlock.Style>
-                <Style TargetType="ui:TextBlock">
+        <!-- TextBlock standard : le ui:TextBlock pose sa couleur en valeur locale, qui l'emporte sur les styles. -->
+        <TextBlock Margin="90,16,0,0" FontFamily="Consolas" TextWrapping="Wrap" Text="{Binding Result}"
+                   Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding IsError}" Value="True">
                             <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
-            </ui:TextBlock.Style>
-        </ui:TextBlock>
+            </TextBlock.Style>
+        </TextBlock>
     </StackPanel>
 </Page>

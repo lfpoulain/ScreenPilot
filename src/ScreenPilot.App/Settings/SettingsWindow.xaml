@@ -5,13 +5,13 @@
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     xmlns:pages="clr-namespace:ScreenPilot.App.Settings"
     Title="Réglages – ScreenPilot"
-    Width="940"
+    Width="1000"
     Height="680"
     MinWidth="640"
     MinHeight="460"
     WindowStartupLocation="CenterScreen"
     ExtendsContentIntoTitleBar="True"
-    WindowBackdropType="Acrylic"
+    WindowBackdropType="Mica"
     WindowCornerPreference="Round"
     Icon="pack://application:,,,/Assets/app.ico">
     <Grid>

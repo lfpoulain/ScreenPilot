@@ -9,7 +9,8 @@
     mc:Ignorable="d"
     d:DataContext="{d:DesignInstance Type=local:ShortcutsSettingsViewModel}"
     x:Name="Root"
-    Title="Raccourcis">
+    Title="Raccourcis"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}">
 
     <Page.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
@@ -21,12 +22,13 @@
         <ui:TextBlock Margin="0,0,0,16" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
                       Text="Raccourcis globaux, actifs dans toutes les applications. Cliquez dans un champ puis appuyez sur la combinaison voulue (Retour arrière pour effacer). Une touche de fonction seule (F1 à F24, utile pour un clavier macro ou un Stream Deck) est acceptée. Chaque raccourci règle la luminosité, change la source d'un écran ou applique un profil." />
 
-        <Grid Margin="0,0,0,6">
+        <!-- En-têtes alignés sur le contenu des cartes (bordure 1 + marge 16). -->
+        <Grid Margin="17,0,9,6">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="180" />
-                <ColumnDefinition Width="170" />
+                <ColumnDefinition Width="180" />
                 <ColumnDefinition Width="*" MinWidth="150" />
-                <ColumnDefinition Width="44" />
+                <ColumnDefinition Width="40" />
             </Grid.ColumnDefinitions>
             <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="Combinaison" />
             <ui:TextBlock Grid.Column="1" FontTypography="Caption" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="Action" />
@@ -36,12 +38,15 @@
         <ItemsControl ItemsSource="{Binding Rows}">
             <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="{x:Type local:ShortcutRowViewModel}">
-                    <Grid Margin="0,0,0,10">
+                    <Border Margin="0,0,0,4" Padding="16,10,8,10" CornerRadius="8" BorderThickness="1"
+                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                    <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="180" />
-                            <ColumnDefinition Width="170" />
+                            <ColumnDefinition Width="180" />
                             <ColumnDefinition Width="*" MinWidth="150" />
-                            <ColumnDefinition Width="44" />
+                            <ColumnDefinition Width="40" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -64,7 +69,7 @@
                             <ComboBox Margin="0,0,8,0" Visibility="{Binding ShowMonitor, Converter={StaticResource BoolToVisibility}}"
                                       ItemsSource="{Binding DataContext.MonitorChoices, ElementName=Root}" SelectedItem="{Binding Monitor}" DisplayMemberPath="Label"
                                       AutomationProperties.Name="Écran" />
-                            <ComboBox Grid.Column="1" Width="130" Visibility="{Binding ShowInput, Converter={StaticResource BoolToVisibility}}"
+                            <ComboBox Grid.Column="1" Width="120" Visibility="{Binding ShowInput, Converter={StaticResource BoolToVisibility}}"
                                       ItemsSource="{Binding InputChoices}" SelectedItem="{Binding Input}" DisplayMemberPath="Label"
                                       AutomationProperties.Name="Source" />
                             <ComboBox Grid.ColumnSpan="2" Visibility="{Binding ShowProfile, Converter={StaticResource BoolToVisibility}}"
@@ -75,9 +80,10 @@
                                       Text="{Binding OtherCommand}" TextTrimming="CharacterEllipsis"
                                       Visibility="{Binding IsEditable, Converter={StaticResource InverseBoolToVisibility}}" />
 
-                        <ui:TextBlock Grid.Row="1" Grid.ColumnSpan="3" Margin="2,4,0,0" FontTypography="Caption" TextWrapping="Wrap" Text="{Binding StatusText}">
-                            <ui:TextBlock.Style>
-                                <Style TargetType="ui:TextBlock">
+                        <!-- TextBlock standard : le ui:TextBlock pose sa couleur en valeur locale, qui l'emporte sur les styles. -->
+                        <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Margin="2,6,0,0" FontSize="12" TextWrapping="Wrap" Text="{Binding StatusText}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
                                     <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsProblem}" Value="True">
@@ -85,13 +91,15 @@
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </ui:TextBlock.Style>
-                        </ui:TextBlock>
+                            </TextBlock.Style>
+                        </TextBlock>
 
-                        <ui:Button Grid.Column="3" Margin="4,0,0,0" Padding="6" VerticalAlignment="Center" Appearance="Transparent" ToolTip="Supprimer ce raccourci" Command="{Binding RemoveCommand}">
+                        <ui:Button Grid.Column="3" Margin="4,0,0,0" Padding="6" VerticalAlignment="Center" HorizontalAlignment="Right" Appearance="Transparent"
+                                   BorderThickness="0" ToolTip="Supprimer ce raccourci" Command="{Binding RemoveCommand}">
                             <ui:SymbolIcon Symbol="Delete24" />
                         </ui:Button>
                     </Grid>
+                    </Border>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>

@@ -32,7 +32,7 @@ public partial class ProfilePickerWindow : FluentWindow
             if (e.OriginalSource is DependencyObject d && ItemsControlFromContainer(d) is not null) ApplySelected();
         };
         Deactivated += (_, _) => CloseQuietly();
-        SystemThemeWatcher.Watch(this);
+        WindowTheme.Attach(this);
     }
 
     public bool IsOpen => IsVisible && !_closing;

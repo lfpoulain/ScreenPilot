@@ -8,7 +8,8 @@
     xmlns:local="clr-namespace:ScreenPilot.App.Settings"
     mc:Ignorable="d"
     d:DataContext="{d:DesignInstance Type=local:BrightnessSettingsViewModel}"
-    Title="Luminosité">
+    Title="Luminosité"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}">
 
     <!-- Défilement assuré par la NavigationView. -->
     <StackPanel Margin="32,8,32,32" MaxWidth="900">

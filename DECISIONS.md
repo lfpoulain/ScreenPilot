@@ -102,6 +102,9 @@ Une ligne par décision prise hors de la spec, la plus récente en bas.
 - Runtime embarqué épinglé au correctif 8.0.33 (`RuntimeFrameworkVersion`) : celui du SDK de la machine de build a une vulnérabilité connue.
 - Release : `build/release.ps1` (tests, publication, `.com`, `vpk pack`, et avec `-Publish` deltas + `vpk upload`), lancé par le workflow sur un tag `vX.Y.Z`. Paquet `ScreenPilot` : installé dans `%LOCALAPPDATA%\ScreenPilot` (à côté des journaux et du cache, effacés à la désinstallation ; la config reste dans `%APPDATA%`).
 - Exe non signé (pas de certificat Authenticode) : SmartScreen prévient au premier lancement, documenté dans le README.
+- Thème des fenêtres : `WindowTheme.Attach` applique le mode sombre DWM à chaque `FluentWindow` (WPF-UI ne le fait que pour `Application.MainWindow`, absente ici) ; sans lui, Mica et acrylique sont calculés en clair sous une interface sombre.
+- Fonds : Mica pour les réglages (fenêtre durable, comme les Paramètres de Windows), acrylique pour le flyout, le sélecteur et le retour automatique (fenêtres passagères).
+- Pages des réglages : `Foreground` posé sur chaque `Page` (la Frame de la NavigationView coupe l'héritage, d'où des titres noirs). Couleurs pilotées par un style ou un trigger : `TextBlock` standard, le `ui:TextBlock` imposant la sienne.
 
 ## Matériel constaté sur le poste de dev
 

@@ -8,7 +8,8 @@
     xmlns:local="clr-namespace:ScreenPilot.App.Settings"
     mc:Ignorable="d"
     d:DataContext="{d:DesignInstance Type=local:GeneralSettingsViewModel}"
-    Title="Général">
+    Title="Général"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}">
 
     <Page.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
@@ -32,12 +33,10 @@
                 </ui:CardControl.Header>
                 <ui:ToggleSwitch IsChecked="{Binding StartWithWindows}" AutomationProperties.Name="Lancer avec Windows" />
             </ui:CardControl>
-            <ui:TextBlock Margin="4,0,0,4" FontTypography="Caption" Foreground="{DynamicResource SystemFillColorCautionBrush}" TextWrapping="Wrap"
-                          Text="L'entrée de démarrage vise un autre emplacement de ScreenPilot : désactivez puis réactivez pour la corriger."
-                          Visibility="{Binding StartupPointsElsewhere, Converter={StaticResource BoolToVisibility}}" />
-            <ui:TextBlock Margin="4,0,0,4" FontTypography="Caption" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap"
-                          Text="{Binding StartupError}"
-                          Visibility="{Binding HasStartupError, Converter={StaticResource BoolToVisibility}}" />
+            <ui:InfoBar Margin="0,0,0,4" IsClosable="False" Severity="Warning" IsOpen="{Binding StartupPointsElsewhere, Mode=OneWay}"
+                        Message="L'entrée de démarrage vise un autre emplacement de ScreenPilot : désactivez puis réactivez pour la corriger." />
+            <ui:InfoBar Margin="0,0,0,4" IsClosable="False" Severity="Error" IsOpen="{Binding HasStartupError, Mode=OneWay}"
+                        Message="{Binding StartupError}" />
             <ui:CardControl Margin="0,4,0,4">
                 <ui:CardControl.Icon>
                     <ui:SymbolIcon Symbol="LocalLanguage24" />

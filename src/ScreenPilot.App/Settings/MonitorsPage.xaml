@@ -8,7 +8,8 @@
     xmlns:local="clr-namespace:ScreenPilot.App.Settings"
     mc:Ignorable="d"
     d:DataContext="{d:DesignInstance Type=local:MonitorsSettingsViewModel}"
-    Title="Écrans">
+    Title="Écrans"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}">
 
     <Page.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />

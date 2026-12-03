@@ -10,7 +10,7 @@ namespace ScreenPilot.App;
 /// <param name="RenderTarget">Debug uniquement : flyout, settings ou general, rendu dans <paramref name="RenderPath"/> puis fin.</param>
 /// <param name="Language">Debug uniquement : force la langue (fr, en) pour les rendus.</param>
 /// <param name="OpenSettings">Debug uniquement : ouvre les réglages au démarrage (captures de la vraie fenêtre).</param>
-internal sealed record AppOptions(bool FakeMonitors, string? RenderTarget, string? RenderPath, string? RenderTheme, string? Language = null, bool OpenSettings = false);
+internal sealed record AppOptions(bool FakeMonitors, string? RenderTarget, string? RenderPath, string? RenderTheme, string? Language = null, bool OpenSettings = false, string? SettingsPage = null);
 
 internal static class Program
 {
@@ -91,6 +91,7 @@ internal static class Program
         string? theme = null;
         string? language = null;
         var openSettings = false;
+        string? settingsPage = null;
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i].ToLowerInvariant())
@@ -99,7 +100,7 @@ internal static class Program
                     fake = true;
                     break;
 #if DEBUG
-                case "--render-flyout" or "--render-settings" or "--render-general" or "--render-brightness" or "--render-shortcuts" or "--render-profiles" or "--render-advanced" when i + 1 < args.Length:
+                case "--render-flyout" or "--render-osd" or "--render-picker" or "--render-settings" or "--render-general" or "--render-brightness" or "--render-shortcuts" or "--render-profiles" or "--render-advanced" when i + 1 < args.Length:
                     renderTarget = args[i][9..];
                     renderPath = args[++i];
                     break;
@@ -112,6 +113,10 @@ internal static class Program
                 case "--open-settings":
                     openSettings = true;
                     break;
+                case "--settings-page" when i + 1 < args.Length:
+                    openSettings = true;
+                    settingsPage = args[++i];
+                    break;
 #endif
                 default:
                     options = null!;
@@ -119,7 +124,7 @@ internal static class Program
             }
         }
 
-        options = new AppOptions(fake, renderTarget, renderPath, theme, language, openSettings);
+        options = new AppOptions(fake, renderTarget, renderPath, theme, language, openSettings, settingsPage);
         return true;
     }
 }

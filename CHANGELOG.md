@@ -7,8 +7,19 @@ versions suivent [SemVer](https://semver.org/lang/fr/).
 
 ### Modifié
 
-- Réglages et fenêtre de retour automatique : même fond acrylique translucide
-  que le flyout et le sélecteur de profils.
+- Réglages sur fond Mica sombre, comme les Paramètres de Windows ; fenêtre un
+  peu plus large.
+- Raccourcis : une carte par raccourci, colonnes alignées, erreurs en rouge.
+- Sélecteur de profils : sélection discrète avec barre d’accent au lieu d’un
+  aplat bleu.
+- Général : avertissements de démarrage en bandeaux.
+
+### Corrigé
+
+- Titres des pages de réglages presque noirs sur fond sombre.
+- Fonds acrylique et Mica gris clair délavé en thème sombre : le mode sombre
+  n’était appliqué qu’à une fenêtre principale, que ScreenPilot n’a pas.
+- Textes d’erreur des raccourcis et de la page Avancé qui restaient blancs.
 
 ## [1.0.0] – 2026-12-03
 

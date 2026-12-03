@@ -8,7 +8,8 @@
     xmlns:local="clr-namespace:ScreenPilot.App.Settings"
     mc:Ignorable="d"
     d:DataContext="{d:DesignInstance Type=local:ProfilesSettingsViewModel}"
-    Title="Profils">
+    Title="Profils"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}">
 
     <Page.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />

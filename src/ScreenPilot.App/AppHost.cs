@@ -160,7 +160,7 @@ internal sealed class AppHost : IDisposable
             _settingsProfiles = new ProfilesSettingsViewModel(_config, _commands, _profiles, name => _ = _switcher.ApplyProfileAsync(name));
             _settingsAdvanced = new AdvancedSettingsViewModel(_commands, _config, (m, input) => _switcher.SwitchAsync(m, input));
             _settings = new SettingsWindow(_settingsMonitors, _settingsBrightness, _settingsProfiles, _settingsShortcuts, _settingsAdvanced,
-                new GeneralSettingsViewModel(_config, _updates, _rootLog));
+                new GeneralSettingsViewModel(_config, _updates, _rootLog)) { StartPage = _options.SettingsPage };
             _settings.Closed += (_, _) =>
             {
                 _settings = null;
@@ -293,6 +293,24 @@ internal sealed class AppHost : IDisposable
                 _flyout.Show();
                 _flyoutVm.OnOpened();
                 await _flyoutVm.RefreshAsync();
+            }
+            else if (target is "osd" or "picker")
+            {
+                if (target == "osd")
+                {
+                    var osd = new OsdWindow(TimeSpan.FromMinutes(1));
+                    osd.ShowBrightness(IntPtr.Zero, "ProArt", 65, 100, available: true);
+                    window = osd;
+                }
+                else
+                {
+                    window = new ProfilePickerWindow(
+                        [new(1, "Jour", "ProArt PC 70 % · LG UltraFine Mac mini 80 %"), new(2, "Mac sur ProArt", "ProArt Mac"), new(3, "Soir", "ProArt PC 30 % · LG UltraFine Console 25 %")],
+                        1, _ => { }) { ShowActivated = false };
+                    window.Show();
+                }
+                window.Left = -10000;
+                window.Top = -10000;
             }
             else
             {

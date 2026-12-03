@@ -14,6 +14,7 @@ public partial class RevertPromptWindow : FluentWindow
         InitializeComponent();
         KeepButton.Click += (_, _) => keep();
         RevertButton.Click += (_, _) => revert();
+        WindowTheme.Attach(this);
     }
 
     /// <param name="remaining">Part du délai restante, de 1 à 0.</param>

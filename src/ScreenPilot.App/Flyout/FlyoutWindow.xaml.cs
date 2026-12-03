@@ -48,7 +48,7 @@ public partial class FlyoutWindow : FluentWindow
             ApplyMaxHeight();
             Dispatcher.BeginInvoke(PositionNearTray, DispatcherPriority.Loaded);
         };
-        SystemThemeWatcher.Watch(this);
+        WindowTheme.Attach(this);
     }
 
     /// <summary>
