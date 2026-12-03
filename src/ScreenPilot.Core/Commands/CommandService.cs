@@ -70,6 +70,23 @@ public sealed class CommandService
         }
     }
 
+    /// <summary>Relit la source seule et met l'état à jour.</summary>
+    public async Task<byte> ReadInputAsync(MonitorEntry monitor, CancellationToken ct = default)
+    {
+        try
+        {
+            var v = await monitor.Queue.GetVcpAsync(VcpCodes.InputSource, ct).ConfigureAwait(false);
+            var input = (byte)(v.Current & 0xFF);
+            _state.Update(monitor.Key, s => s with { Status = MonitorStatus.Ok, Input = input, InputRaw = v.Current });
+            return input;
+        }
+        catch (DdcException)
+        {
+            _state.Update(monitor.Key, s => s with { Status = MonitorStatus.NoResponse });
+            throw;
+        }
+    }
+
     /// <summary>
     /// Change la source. Une valeur absente de la liste annoncée est envoyée quand même (codes LG, Dell…).
     /// Pas de relecture : l'écran peut disparaître juste après.

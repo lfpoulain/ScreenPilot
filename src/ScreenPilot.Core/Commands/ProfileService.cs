@@ -97,7 +97,10 @@ public sealed class ProfileService
             {
                 if (!DisplayNames.TryResolveInput(config, monitor.Key, inputText, out var input))
                     return new ProfileStepResult(key, name, false, L.F("source « {0} » inconnue", inputText));
-                if (_commands.State.Get(monitor.Key).Input != input) await switchInput(monitor, input).ConfigureAwait(false);
+                // Source déjà la bonne d'après l'état : on vérifie sur l'écran, qui a pu changer seul de source.
+                var current = _commands.State.Get(monitor.Key).Input;
+                if (current == input) current = await _commands.ReadInputAsync(monitor, ct).ConfigureAwait(false);
+                if (current != input) await switchInput(monitor, input).ConfigureAwait(false);
                 details.Add(DisplayNames.InputLabel(config, monitor.Key, input));
             }
 

@@ -260,7 +260,9 @@ public sealed class MonitorRegistry : IDisposable
             if (caps is not null) _cache.Save(key, caps.Raw);
         }
 
-        _state.Update(key, s => s with { Status = MonitorStatus.Unknown });
+        // La source a pu changer sans nous pendant que l'écran était ailleurs (Mac débranché, retour
+        // automatique de l'écran) : on l'oublie, elle sera relue au besoin.
+        _state.Update(key, s => s with { Status = MonitorStatus.Unknown, Input = null, InputRaw = null });
         return new MonitorEntry(index, key, physical, name, caps, queue);
     }
 

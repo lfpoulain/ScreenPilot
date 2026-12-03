@@ -157,6 +157,46 @@ public sealed class DetachAndProfileTests
     }
 
     [Fact]
+    public async Task Profile_is_reapplied_when_the_monitor_came_back_on_its_own()
+    {
+        using var rig = await Rig.CreateAsync();
+        var lg = rig.Registry.Monitors[1];
+        rig.Config.Profiles["Mac"] = new Dictionary<string, ProfileTarget> { [lg.Key.ToString()] = new() { Input = "HDMI1" } };
+
+        await rig.Profiles.ApplyAsync("Mac");          // LG part sur le Mac et disparaît
+        await rig.Registry.RefreshAsync();
+        Assert.True(rig.Registry.FindByKey(lg.Key)!.IsDetached);
+
+        // Mac débranché : l'écran revient seul sur l'entrée de ce PC.
+        rig.FakeLg.Values[VcpCodes.InputSource] = (0xD0, 0xFF);
+        rig.FakeLg.Present = true;
+        await rig.Registry.RefreshAsync();
+        Assert.False(rig.Registry.FindByKey(lg.Key)!.IsDetached);
+
+        var switched = new List<byte>();
+        var result = await rig.Profiles.ApplyAsync("Mac", (m, input) => { switched.Add(input); return Task.CompletedTask; });
+
+        Assert.True(result.AllApplied);
+        Assert.Equal(new byte[] { 0x11 }, switched);
+    }
+
+    [Fact]
+    public async Task Profile_checks_the_monitor_when_the_cached_input_already_matches()
+    {
+        using var rig = await Rig.CreateAsync();
+        var proart = rig.Registry.Monitors[0];
+        rig.Backend.Monitors[0].DisappearOnInputChange = false;
+        rig.Config.Profiles["Mac"] = new Dictionary<string, ProfileTarget> { [proart.Key.ToString()] = new() { Input = "HDMI1" } };
+        await rig.Profiles.ApplyAsync("Mac");
+
+        // L'écran repasse seul sur DP1 sans disparaître de l'énumération.
+        rig.Backend.Monitors[0].Values[VcpCodes.InputSource] = (0x0F, 0x13);
+        await rig.Profiles.ApplyAsync("Mac");
+
+        Assert.Equal(0x11u, rig.Backend.Monitors[0].Values[VcpCodes.InputSource].Current);
+    }
+
+    [Fact]
     public async Task Unknown_profile_is_reported()
     {
         using var rig = await Rig.CreateAsync();

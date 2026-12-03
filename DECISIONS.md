@@ -89,6 +89,7 @@ Une ligne par décision prise hors de la spec, la plus récente en bas.
 - Côté app, les commandes CLI s'exécutent sur le registre et les files de l'app, sans ré-énumération ; changement de source et profils passent par le thread UI (retour automatique, OSD).
 - OSD de message (2 s, en bas au centre de l'écran sous le curseur) pour les changements de source et les profils déclenchés hors du flyout.
 - Code de sortie du CLI lancé sans redirection : réglé à l'étape 6 par le lanceur `screenpilot.com`.
+- Correctif : la source connue d'un écran est oubliée à chaque énumération (il a pu revenir seul, Mac débranché), et un profil dont la source semble déjà active la vérifie sur l'écran avant de ne rien envoyer.
 
 ## Étape 6 – Finitions
 
