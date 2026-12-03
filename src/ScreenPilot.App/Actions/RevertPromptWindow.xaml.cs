@@ -16,9 +16,11 @@ public partial class RevertPromptWindow : FluentWindow
         RevertButton.Click += (_, _) => revert();
     }
 
-    public void Update(IEnumerable<string> lines, int secondsLeft)
+    /// <param name="remaining">Part du délai restante, de 1 à 0.</param>
+    public void Update(IEnumerable<string> lines, int secondsLeft, double remaining)
     {
         Details.Text = string.Join(Environment.NewLine, lines);
+        CountdownBar.Value = Math.Clamp(remaining, 0, 1);
         Countdown.Text = secondsLeft <= 1
             ? L.T("Retour automatique dans 1 seconde.")
             : L.F("Retour automatique dans {0} secondes.", secondsLeft);

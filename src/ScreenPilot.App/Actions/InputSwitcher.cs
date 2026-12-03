@@ -26,6 +26,7 @@ internal sealed class InputSwitcher
     private readonly DispatcherTimer _tick;
     private RevertPromptWindow? _prompt;
     private DateTime _deadline;
+    private TimeSpan _window = TimeSpan.FromSeconds(1);
     private ProfilePickerWindow? _picker;
     private string? _lastProfile;
 
@@ -36,7 +37,7 @@ internal sealed class InputSwitcher
         _config = config;
         _osd = osd;
         _log = log.ForContext<InputSwitcher>();
-        _tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         _tick.Tick += (_, _) => OnTick();
     }
 
@@ -156,7 +157,11 @@ internal sealed class InputSwitcher
         else _pending.Add(revert);
 
         var deadline = DateTime.UtcNow.AddSeconds(seconds);
-        if (deadline > _deadline) _deadline = deadline;
+        if (deadline > _deadline)
+        {
+            _deadline = deadline;
+            _window = TimeSpan.FromSeconds(seconds);
+        }
 
         if (_prompt is null)
         {
@@ -180,10 +185,14 @@ internal sealed class InputSwitcher
         else UpdatePrompt();
     }
 
-    private void UpdatePrompt() =>
+    private void UpdatePrompt()
+    {
+        var left = _deadline - DateTime.UtcNow;
         _prompt?.Update(
             _pending.Select(p => L.F("{0} : {1} (était {2})", p.Name, p.NewLabel, p.PreviousLabel)),
-            (int)Math.Ceiling(Math.Max(0, (_deadline - DateTime.UtcNow).TotalSeconds)));
+            (int)Math.Ceiling(Math.Max(0, left.TotalSeconds)),
+            left.TotalMilliseconds / Math.Max(1, _window.TotalMilliseconds));
+    }
 
     private void Keep()
     {

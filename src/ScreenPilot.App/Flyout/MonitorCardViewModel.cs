@@ -74,6 +74,11 @@ public sealed class MonitorCardViewModel : ObservableObject
 
     public string KeyText => _entry.Key.ToString();
 
+    /// <summary>Nom d'origine (EDID) quand l'écran a été renommé, sinon rien : la clé technique reste en info-bulle.</summary>
+    public string? Subtitle => Name != _entry.Name ? _entry.Name : null;
+
+    public bool HasSubtitle => Subtitle is not null;
+
     public ObservableCollection<InputChipViewModel> Inputs { get; } = new();
 
     public bool HasInputs => Inputs.Count > 0;
@@ -101,8 +106,8 @@ public sealed class MonitorCardViewModel : ObservableObject
             L.T("Retour impossible depuis ce PC : l'écran n'écoute plus sur l'entrée qu'il a quittée. Revenez-y depuis son menu."),
         MonitorStatus.OnOtherSource => L.T("Sur une autre source."),
         MonitorStatus.Unknown => L.T("Détection…"),
-        MonitorStatus.NoDdc => L.T("Non pilotable : DDC/CI désactivé dans le menu de l'écran, ou bloqué par un adaptateur, un dock ou un hub."),
-        MonitorStatus.NoResponse => L.T("Sans réponse. Rafraîchir les écrans depuis le menu pour réessayer."),
+        MonitorStatus.NoDdc => L.T("DDC/CI indisponible : activez-le dans le menu de l'écran, et évitez adaptateurs et docks."),
+        MonitorStatus.NoResponse => L.T("Sans réponse. Rafraîchissez les écrans pour réessayer."),
         _ => null,
     };
 
@@ -246,6 +251,8 @@ public sealed class MonitorCardViewModel : ObservableObject
     public void OnConfigChanged()
     {
         Raise(nameof(Name));
+        Raise(nameof(Subtitle));
+        Raise(nameof(HasSubtitle));
         RebuildInputs();
     }
 

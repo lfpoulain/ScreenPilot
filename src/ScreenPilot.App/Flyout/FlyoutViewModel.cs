@@ -31,8 +31,11 @@ public sealed class FlyoutViewModel : ObservableObject
 
     public FlyoutViewModel(MonitorRegistry registry, CommandService commands, BrightnessController brightness,
         Func<MonitorEntry, byte, Task<bool>> switchInput, Action<string> applyProfile,
-        StateStore state, ConfigStore config, ILogger log, Dispatcher dispatcher)
+        StateStore state, ConfigStore config, ILogger log, Dispatcher dispatcher,
+        Action? openSettings = null)
     {
+        RefreshCommand = new RelayCommand(() => _ = RefreshAsync());
+        OpenSettingsCommand = new RelayCommand(() => openSettings?.Invoke());
         _brightness = brightness;
         _switchInput = switchInput;
         _applyProfile = applyProfile;
@@ -72,6 +75,10 @@ public sealed class FlyoutViewModel : ObservableObject
     }
 
     public ObservableCollection<MonitorCardViewModel> Monitors { get; } = new();
+
+    public System.Windows.Input.ICommand RefreshCommand { get; }
+
+    public System.Windows.Input.ICommand OpenSettingsCommand { get; }
 
     /// <summary>Profils activables d'un clic depuis le flyout.</summary>
     public ObservableCollection<ProfileChipViewModel> Profiles { get; } = new();

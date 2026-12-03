@@ -95,7 +95,12 @@ internal sealed class AppHost : IDisposable
         _flyoutVm = new FlyoutViewModel(_registry, _commands, _brightness,
             switchInput: (m, input) => _switcher.SwitchAsync(m, input, showOsd: false),
             applyProfile: name => _ = _switcher.ApplyProfileAsync(name),
-            _state, _config, log, dispatcher);
+            _state, _config, log, dispatcher,
+            openSettings: () =>
+            {
+                _flyout?.HideFlyout();
+                OpenSettings();
+            });
         _flyout = new FlyoutWindow(_flyoutVm);
         _tray = new TrayIconService(
             toggleFlyout: () => _flyout.Toggle(),

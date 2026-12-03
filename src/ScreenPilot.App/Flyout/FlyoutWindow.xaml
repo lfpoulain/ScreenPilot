@@ -56,11 +56,24 @@
         </Grid.RowDefinitions>
 
         <!-- En-tête -->
-        <Grid Grid.Row="0" Margin="4,0,0,10">
-            <ui:TextBlock VerticalAlignment="Center" FontTypography="BodyStrong" Text="Écrans" />
-            <ui:ProgressRing
-                Width="16" Height="16" HorizontalAlignment="Right" IsIndeterminate="True"
-                Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
+        <Grid Grid.Row="0" Margin="4,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ui:TextBlock VerticalAlignment="Center" FontTypography="Subtitle" FontSize="16" Text="Écrans" />
+            <ui:ProgressRing Grid.Column="1" Width="14" Height="14" Margin="0,0,8,0" IsIndeterminate="True"
+                             Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
+            <ui:Button Grid.Column="2" Padding="7" Appearance="Transparent" ToolTip="Rafraîchir les écrans"
+                       Command="{Binding RefreshCommand}" AutomationProperties.Name="Rafraîchir les écrans">
+                <ui:SymbolIcon Symbol="ArrowSync20" FontSize="16" />
+            </ui:Button>
+            <ui:Button Grid.Column="3" Padding="7" Appearance="Transparent" ToolTip="Réglages"
+                       Command="{Binding OpenSettingsCommand}" AutomationProperties.Name="Réglages">
+                <ui:SymbolIcon Symbol="Settings20" FontSize="16" />
+            </ui:Button>
         </Grid>
 
         <StackPanel Grid.Row="1">
@@ -140,9 +153,11 @@
                                     </Grid.ColumnDefinitions>
                                     <ui:SymbolIcon Symbol="Desktop24" FontSize="20" VerticalAlignment="Center" Margin="0,0,10,0" />
                                     <StackPanel Grid.Column="1">
-                                        <ui:TextBlock FontTypography="BodyStrong" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                        <ui:TextBlock FontTypography="Caption" Text="{Binding KeyText}"
-                                                      Foreground="{DynamicResource TextFillColorTertiaryBrush}" TextTrimming="CharacterEllipsis" />
+                                        <ui:TextBlock FontTypography="BodyStrong" Text="{Binding Name}" TextTrimming="CharacterEllipsis"
+                                                      ToolTip="{Binding KeyText}" />
+                                        <ui:TextBlock FontTypography="Caption" Text="{Binding Subtitle}"
+                                                      Foreground="{DynamicResource TextFillColorTertiaryBrush}" TextTrimming="CharacterEllipsis"
+                                                      Visibility="{Binding HasSubtitle, Converter={StaticResource BoolToVisibility}}" />
                                     </StackPanel>
                                 </Grid>
 

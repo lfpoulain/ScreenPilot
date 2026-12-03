@@ -53,7 +53,8 @@
 
                                 <!-- Sources -->
                                 <StackPanel Visibility="{Binding IsDdc, Converter={StaticResource BoolToVisibility}}">
-                                    <ui:TextBlock Margin="0,20,0,2" FontTypography="BodyStrong" Text="Retour automatique" />
+                                    <Border Height="1" Margin="0,20,0,0" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                                    <ui:TextBlock Margin="0,16,0,2" FontTypography="BodyStrong" Text="Retour automatique" />
                                     <ui:TextBlock Margin="0,0,0,8" FontTypography="Caption" TextWrapping="Wrap"
                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                                   Text="Après un changement de source, demande confirmation et revient sur la source précédente sans réponse, comme le changement de résolution de Windows. Utile si l'écran choisi n'affiche rien." />
@@ -66,7 +67,9 @@
                                         <ui:TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Text="{Binding AutoRevertSeconds, StringFormat={}{0} s}" />
                                     </StackPanel>
 
-                                    <ui:TextBlock Margin="0,20,0,2" FontTypography="BodyStrong" Text="Luminosité au clavier et à la molette" />
+                                    <Border Height="1" Margin="0,20,0,0" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+
+                                    <ui:TextBlock Margin="0,16,0,2" FontTypography="BodyStrong" Text="Luminosité au clavier et à la molette" />
                                     <ui:TextBlock Margin="0,0,0,8" FontTypography="Caption" TextWrapping="Wrap"
                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                                   Text="En % du maximum de l'écran. Le plancher évite de tomber au noir ; le slider du flyout n'est pas borné." />
@@ -90,7 +93,9 @@
                                         <ui:TextBlock Grid.Row="1" Grid.Column="2" Margin="0,8,0,0" VerticalAlignment="Center" TextAlignment="Right" Text="{Binding BrightnessMax, StringFormat={}{0} %}" />
                                     </Grid>
 
-                                    <ui:TextBlock Margin="0,20,0,2" FontTypography="BodyStrong" Text="Sources d'entrée" />
+                                    <Border Height="1" Margin="0,20,0,0" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+
+                                    <ui:TextBlock Margin="0,16,0,2" FontTypography="BodyStrong" Text="Sources d'entrée" />
                                     <ui:TextBlock Margin="0,0,0,8" FontTypography="Caption" TextWrapping="Wrap"
                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                                   Text="Décochez une source pour la masquer du flyout. Un nom vide garde le nom standard et son code." />
@@ -154,7 +159,8 @@
                                                   Visibility="{Binding HasManualError, Converter={StaticResource BoolToVisibility}}" />
 
                                     <!-- Capabilities -->
-                                    <ui:TextBlock Margin="0,20,0,6" FontTypography="BodyStrong" Text="Capabilities (MCCS)" />
+                                    <Border Height="1" Margin="0,20,0,0" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                                    <ui:TextBlock Margin="0,16,0,6" FontTypography="BodyStrong" Text="Capabilities (MCCS)" />
                                     <StackPanel Orientation="Horizontal">
                                         <ui:Button Content="Lire capabilities" Command="{Binding ReadCapabilitiesCommand}">
                                             <ui:Button.Icon>

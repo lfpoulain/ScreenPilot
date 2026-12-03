@@ -27,6 +27,7 @@ public sealed class GeneralSettingsViewModel : ObservableObject
         updates.StateChanged += () =>
         {
             Raise(nameof(UpdateStatus));
+            Raise(nameof(UpdateSummary));
             Raise(nameof(CanApplyUpdate));
             Raise(nameof(CanCheckUpdates));
         };
@@ -109,6 +110,9 @@ public sealed class GeneralSettingsViewModel : ObservableObject
     public string Version => _updates.CurrentVersion;
 
     public string UpdateStatus => _updates.StatusText;
+
+    /// <summary>« Version 1.2.0 · ScreenPilot est à jour. »</summary>
+    public string UpdateSummary => L.F("Version {0}", Version) + " · " + _updates.StatusText;
 
     public bool CanCheckUpdates => _updates.State is Updates.UpdateState.Idle or Updates.UpdateState.UpToDate or Updates.UpdateState.Failed;
 

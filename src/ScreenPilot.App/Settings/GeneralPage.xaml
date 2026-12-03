@@ -16,8 +16,9 @@
 
     <!-- Défilement assuré par le DynamicScrollViewer de la NavigationView : pas de ScrollViewer ici, il capterait la molette. -->
         <StackPanel Margin="32,8,32,32" MaxWidth="900">
-            <ui:TextBlock Margin="0,0,0,20" FontTypography="Title" Text="Général" />
+            <ui:TextBlock Margin="0,0,0,4" FontTypography="Title" Text="Général" />
 
+            <ui:TextBlock Margin="4,20,0,8" FontTypography="BodyStrong" Text="Préférences" />
             <ui:CardControl Margin="0,0,0,4">
                 <ui:CardControl.Icon>
                     <ui:SymbolIcon Symbol="Rocket24" />
@@ -37,7 +38,6 @@
             <ui:TextBlock Margin="4,0,0,4" FontTypography="Caption" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap"
                           Text="{Binding StartupError}"
                           Visibility="{Binding HasStartupError, Converter={StaticResource BoolToVisibility}}" />
-
             <ui:CardControl Margin="0,4,0,4">
                 <ui:CardControl.Icon>
                     <ui:SymbolIcon Symbol="LocalLanguage24" />
@@ -55,34 +55,6 @@
                               AutomationProperties.Name="Langue" />
                 </StackPanel>
             </ui:CardControl>
-
-            <ui:CardControl Margin="0,4,0,4">
-                <ui:CardControl.Icon>
-                    <ui:SymbolIcon Symbol="DocumentSettings20" />
-                </ui:CardControl.Icon>
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <ui:TextBlock FontTypography="BodyStrong" Text="Fichier de configuration" />
-                        <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding ConfigPath}" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:Button Content="Ouvrir le dossier" Command="{Binding OpenConfigFolderCommand}" />
-            </ui:CardControl>
-
-            <ui:CardControl Margin="0,4,0,4">
-                <ui:CardControl.Icon>
-                    <ui:SymbolIcon Symbol="DocumentText24" />
-                </ui:CardControl.Icon>
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <ui:TextBlock FontTypography="BodyStrong" Text="Journaux" />
-                        <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                      Text="Chaque commande DDC y est tracée ; utile pour signaler un écran récalcitrant." />
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:Button Content="Ouvrir le dossier" Command="{Binding OpenLogsCommand}" />
-            </ui:CardControl>
-
             <ui:CardControl Margin="0,4,0,4">
                 <ui:CardControl.Icon>
                     <ui:SymbolIcon Symbol="WindowConsole20" />
@@ -96,16 +68,15 @@
                 </ui:CardControl.Header>
                 <ui:ToggleSwitch IsChecked="{Binding CommandLine}" AutomationProperties.Name="Commande screenpilot dans les terminaux" />
             </ui:CardControl>
-
             <ui:CardControl Margin="0,4,0,4">
                 <ui:CardControl.Icon>
                     <ui:SymbolIcon Symbol="ArrowSync24" />
                 </ui:CardControl.Icon>
                 <ui:CardControl.Header>
                     <StackPanel>
-                        <ui:TextBlock FontTypography="BodyStrong" Text="{Binding Version, StringFormat=ScreenPilot {0}}" />
+                        <ui:TextBlock FontTypography="BodyStrong" Text="Mises à jour" />
                         <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
-                                      Text="{Binding UpdateStatus}" />
+                                      Text="{Binding UpdateSummary}" />
                     </StackPanel>
                 </ui:CardControl.Header>
                 <StackPanel Orientation="Horizontal">
@@ -114,6 +85,32 @@
                     <ui:Button Content="Rechercher" Command="{Binding CheckUpdatesCommand}"
                                Visibility="{Binding CanCheckUpdates, Converter={StaticResource BoolToVisibility}}" />
                 </StackPanel>
+            </ui:CardControl>
+            <ui:TextBlock Margin="4,20,0,8" FontTypography="BodyStrong" Text="Diagnostic" />
+            <ui:CardControl Margin="0,4,0,4">
+                <ui:CardControl.Icon>
+                    <ui:SymbolIcon Symbol="DocumentSettings20" />
+                </ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <ui:TextBlock FontTypography="BodyStrong" Text="Fichier de configuration" />
+                        <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding ConfigPath}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:Button Content="Ouvrir le dossier" Command="{Binding OpenConfigFolderCommand}" />
+            </ui:CardControl>
+            <ui:CardControl Margin="0,4,0,4">
+                <ui:CardControl.Icon>
+                    <ui:SymbolIcon Symbol="DocumentText24" />
+                </ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <ui:TextBlock FontTypography="BodyStrong" Text="Journaux" />
+                        <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                      Text="Chaque commande DDC y est tracée ; utile pour signaler un écran récalcitrant." />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:Button Content="Ouvrir le dossier" Command="{Binding OpenLogsCommand}" />
             </ui:CardControl>
         </StackPanel>
 </Page>
