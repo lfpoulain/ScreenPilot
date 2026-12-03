@@ -21,15 +21,16 @@ jobs:
         run: swift --version
       - name: Tests
         run: swift test
-      - name: Paquet ScreenPilot.app
-        run: ./scripts/build-app.sh
-      - name: Archives
+      - name: Paquet ScreenPilot.app et image disque (sans signature ni notarisation)
         run: |
-          ditto -c -k --keepParent dist/ScreenPilot.app ScreenPilot-macos-arm64.zip
-          tar -czf screenpilot-macos-arm64.tar.gz -C dist/ScreenPilot.app/Contents/Helpers screenpilot
+          VERSION=0.0.0-ci ./scripts/build-app.sh
+          VERSION=0.0.0-ci ./scripts/package.sh
+      - name: Lancement de l'app (écrans simulés)
+        run: |
+          dist/ScreenPilot.app/Contents/MacOS/ScreenPilot --fake-monitors &
+          sleep 8
+          kill -0 $! && echo "L'app tourne" && kill $!
       - uses: actions/upload-artifact@v4
         with:
           name: ScreenPilot-macos-arm64
-          path: |
-            macos/ScreenPilot-macos-arm64.zip
-            macos/screenpilot-macos-arm64.tar.gz
+          path: macos/dist/ScreenPilot-mac.dmg

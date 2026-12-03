@@ -10,6 +10,10 @@ let package = Package(
         // « ScreenPilot » et « screenpilot » se confondraient sur un disque insensible à la casse.
         .executable(name: "ScreenPilotApp", targets: ["ScreenPilotApp"]),
     ],
+    dependencies: [
+        // Mises à jour automatiques de l'app.
+        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.6.4"),
+    ],
     targets: [
         // Déclarations C de l'API privée IOAVService (DDC sur Apple Silicon).
         .target(
@@ -26,7 +30,9 @@ let package = Package(
         ),
         .executableTarget(
             name: "ScreenPilotApp",
-            dependencies: ["ScreenPilotCore"]
+            dependencies: ["ScreenPilotCore", .product(name: "Sparkle", package: "Sparkle")],
+            // Sparkle.framework est copié dans Contents/Frameworks du paquet.
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
         ),
         .testTarget(
             name: "ScreenPilotCoreTests",

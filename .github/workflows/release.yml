@@ -24,3 +24,53 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ./build/release.ps1 -Version $env:GITHUB_REF_NAME.TrimStart('v') -Publish
+
+  # Version Mac : ajoutée à la même release une fois la version Windows publiée.
+  # Secrets facultatifs (sans eux : app signée ad hoc, image non notarisée, pas de mises à jour Sparkle) :
+  #   MACOS_CERTIFICATE (.p12 « Developer ID Application » en base64), MACOS_CERTIFICATE_PASSWORD,
+  #   APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD (mot de passe d'application), SPARKLE_PRIVATE_KEY.
+  macos:
+    needs: release
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@v5
+      - name: Certificat Developer ID
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$MACOS_CERTIFICATE" ]; then echo "Pas de certificat : signature ad hoc"; exit 0; fi
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
+          echo "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$MACOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | grep 'Developer ID Application' | head -1 | sed -E 's/.*"(.*)"/\1/')"
+          echo "SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          rm "$RUNNER_TEMP/certificate.p12"
+      - name: Tests
+        run: swift test
+      - name: Paquet, image disque, notarisation
+        env:
+          VERSION: ${{ github.ref_name }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          export VERSION="${VERSION#v}"
+          ./scripts/build-app.sh
+          ./scripts/package.sh
+      - name: Ajout à la release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ github.ref_name }}" dist/ScreenPilot-mac.dmg --clobber
+          if [ -f dist/appcast.xml ]; then gh release upload "${{ github.ref_name }}" dist/appcast.xml --clobber; fi
