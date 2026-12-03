@@ -144,6 +144,28 @@ Réécriture native (Swift, barre des menus), dans `macos/` ; même format de co
 - Config : écriture atomique (fichier temporaire puis remplacement) ; seule l'option « Proportionnel » est modifiée à cette étape.
 - Journal dans `~/Library/Logs/ScreenPilot/screenpilot.log` pour l'app (en plus de `SCREENPILOT_DEBUG=1`).
 
+## macOS – Étapes 3 à 6 (faites d'une traite, essais réels groupés à la fin)
+
+- Ordre revu à la demande de l'utilisateur : tout est écrit puis testé en une fois sur le Mac. Chaque bloc est compilé et testé par le runner macOS avant le suivant.
+- Raccourcis globaux par `RegisterEventHotKey` (Carbon) : aucune autorisation demandée. Format de la config Windows (`Ctrl+Alt+Up`) : Alt = ⌥ Option, `Win` lu comme ⌘. Touches par code physique (`kVK_*`) : les lettres suivent leur place sur un clavier QWERTY (A et Q, Z et W, M diffèrent en AZERTY) ; flèches, chiffres, F1-F20 sont sûrs. F1-F20 acceptées seules, comme sous Windows (F21-F24 n'existent pas sur Mac).
+- Raccourci déjà pris par une autre app : refusé par Carbon, signalé dans la page Raccourcis. Un raccourci système peut aussi l'emporter sans erreur.
+- Pendant la saisie d'une combinaison dans les réglages, tous les raccourcis sont désenregistrés, sinon ils captureraient la frappe.
+- Molette avec modificateur : interception `CGEventTap` (autorisation « Accessibilité », redemandée par macOS à chaque nouvelle signature de l'app). Cran consommé ; Maj en plus = pas fin. Défilement continu (trackpad, Magic Mouse) : un cran tous les 24 points. Sens physique conservé même en défilement « naturel ».
+- Molette sur l'icône de la barre des menus : pas reprise (MenuBarExtra ne reçoit pas la molette).
+- Cible « sous le curseur » ou « fenêtre active » : écran DDC retrouvé côté CoreGraphics par fabricant, modèle et série numérique de l'EDID. Curseur sur l'écran du Mac (sans DDC) : tous les écrans externes pilotables. La luminosité de l'écran intégré reste aux touches du Mac.
+- OSD en haut à droite de l'écran concerné, comme les notifications de macOS récents ; plusieurs écrans réglés d'un coup : un seul OSD « N écrans ».
+- Écran détaché : gardé 90 s après un changement de source s'il disparaît de macOS, avec sa file et son service IOAV, pour le ramener depuis le panneau ou le CLI. Que le service IOAV d'un écran disparu accepte encore une écriture reste à vérifier sur un vrai Mac ; sinon le panneau dit « retour impossible depuis ce Mac ».
+- Retour automatique et sélecteur de profils : fenêtres flottantes sans bordure, fond flouté, clavier comme sous Windows (Entrée garde, Échap revient ; flèches, Tab, 1-9, Échap dans le sélecteur).
+- Réglages : fenêtre AppKit + SwiftUI ouverte par le panneau ; l'app prend une icône dans le Dock tant qu'elle est ouverte. Pas de scène SwiftUI `Settings` (l'ouvrir depuis une app de barre des menus est peu fiable selon les versions de macOS).
+- Lancement à l'ouverture de session : `SMAppService.mainApp` (depuis ScreenPilot.app uniquement).
+- Commande `screenpilot` : dans `ScreenPilot.app/Contents/Helpers/`. La mettre dans le PATH demande un lien dans `/usr/local/bin` (mot de passe administrateur) : la commande est proposée à copier plutôt que d'élever les droits depuis l'app.
+- Relais du CLI vers l'app : socket Unix `~/Library/Application Support/ScreenPilot/cli.sock` (droits 600), trames longueur + JSON. Aide, `--version` et `--fake-monitors` restent locaux ; l'app simulée n'ouvre pas de socket.
+- Une seule instance : une deuxième app lancée se retire.
+- Interface en français seulement sur Mac pour l'instant (la version Windows a aussi l'anglais).
+- Publication : job macOS ajouté au workflow de release, après la version Windows, dans la même release (`ScreenPilot-mac.dmg`, `appcast.xml`). App signée Developer ID avec runtime renforcé, image disque notarisée et agrafée. Sans les secrets, le job publie une image signée ad hoc, sans mises à jour.
+- Mises à jour : Sparkle 2, flux `releases/latest/download/appcast.xml`. Clé EdDSA : graine de 32 octets en secret GitHub (`SPARKLE_PRIVATE_KEY`) ; clé publique calculée au build et inscrite dans l'Info.plist ; signature par CryptoKit (`scripts/ed25519.swift`), sans les outils de Sparkle. Build de développement sans clé : vérification coupée.
+- Le code Mac vit sur la branche `macos` ; le job de release ne sert qu'une fois la branche fusionnée dans `main`.
+
 ## Matériel constaté sur le poste de dev
 
 - ASUS PA27A : clé `AUS-2760-<série>` (code produit 2760, pas 27A1), sources `0F 10 11 12 13`, source courante `0x0F` (max annoncé 0x14), luminosité 50/100. Lectures et écritures OK.

@@ -3,6 +3,14 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les
 versions suivent [SemVer](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+### Ajouté
+
+- **Version macOS** (Apple Silicon, dossier `macos/`) : panneau dans la barre des menus, raccourcis, molette,
+  OSD, profils et sélecteur, retour automatique, réglages, ligne de commande, mises à jour Sparkle. Même
+  configuration et mêmes commandes que sous Windows.
+
 ## [1.0.2] – 2026-12-03
 
 ### Corrigé
