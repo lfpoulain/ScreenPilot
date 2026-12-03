@@ -18,6 +18,8 @@ struct PanelView: View {
                     .modifier(CardStyle())
             }
 
+            if !model.profileNames.isEmpty { ProfilesCard() }
+
             if model.showAllSlider { AllMonitorsCard() }
 
             ForEach(model.cards) { card in
@@ -41,7 +43,7 @@ struct PanelView: View {
             Spacer()
             if model.isBusy { ProgressView().controlSize(.small) }
             IconButton(symbol: "arrow.clockwise", help: "Actualiser") { Task { await model.refresh() } }
-            IconButton(symbol: "gearshape", help: "Ouvrir le dossier de la configuration") { model.openConfigFolder() }
+            IconButton(symbol: "gearshape", help: "Réglages") { model.openSettings() }
         }
     }
 
@@ -54,6 +56,27 @@ struct PanelView: View {
                 .font(.callout)
                 .keyboardShortcut("q")
         }
+    }
+}
+
+/// Profils en un clic.
+struct ProfilesCard: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Profils").font(.system(size: 13, weight: .semibold))
+            FlowLayout(spacing: 6) {
+                ForEach(model.profileNames, id: \.self) { name in
+                    Chip(title: name, selected: false, busy: false, symbol: "square.stack.3d.up") {
+                        Task { await model.switcher.applyProfile(name) }
+                    }
+                    .help(model.profiles.summary(name))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(CardStyle())
     }
 }
 
@@ -112,13 +135,26 @@ struct MonitorCardView: View {
                         }
                     }
                 }
-                if let error = card.error {
-                    Text(error).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
-                }
             case .unknown:
                 Text("Détection du DDC/CI…").font(.caption).foregroundStyle(.secondary)
             case .onOtherSource:
-                Text("Sur une autre source.").font(.caption).foregroundStyle(.secondary)
+                Text(card.returnFailed
+                     ? "Retour impossible depuis ce Mac : l'écran n'écoute plus sur l'entrée qu'il a quittée."
+                     : "Sur une autre source.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let label = card.returnLabel {
+                    Button {
+                        Task { await card.bringBack() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if card.switchingTo != nil { ProgressView().controlSize(.mini) }
+                            Label("Revenir sur \(label)", systemImage: "arrow.uturn.backward")
+                        }
+                    }
+                    .controlSize(.small)
+                }
             case .noDdc:
                 Text("DDC/CI indisponible : activez-le dans le menu de l'écran. Les docks et adaptateurs le bloquent souvent.")
                     .font(.caption)
@@ -157,12 +193,14 @@ struct Chip: View {
     let title: String
     let selected: Bool
     let busy: Bool
+    var symbol: String? = nil
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
                 if busy { ProgressView().controlSize(.mini) }
+                if let symbol, !busy { Image(systemName: symbol).font(.system(size: 10)) }
                 Text(title).lineLimit(1)
             }
             .font(.system(size: 12, weight: selected ? .semibold : .regular))

@@ -22,6 +22,12 @@ struct ScreenPilotApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
+        // Une seule instance : une deuxième se retire et laisse la première en place.
+        if let id = Bundle.main.bundleIdentifier,
+           NSRunningApplication.runningApplications(withBundleIdentifier: id).contains(where: { $0 != .current }) {
+            NSApp.terminate(nil)
+            return
+        }
         // Lancé hors paquet (swift run) : pas d'icône dans le Dock, comme avec LSUIElement.
         NSApp.setActivationPolicy(.accessory)
     }

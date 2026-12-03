@@ -2,7 +2,7 @@ import AppKit
 import ScreenPilotCore
 import SwiftUI
 
-/// État du panneau : cartes des écrans, slider « tous les écrans », détection et relecture.
+/// État de l'app : écrans, panneau, raccourcis, molette, profils, relais du CLI.
 @MainActor
 final class AppModel: ObservableObject {
     @Published private(set) var cards: [MonitorCardModel] = []
@@ -13,16 +13,27 @@ final class AppModel: ObservableObject {
         didSet {
             guard proportional != oldValue else { return }
             resetLink()
-            if let error = config.update({ $0.flyout.proportional = proportional }) {
-                log.info("Config non enregistrée : \(error)")
-            }
+            updateConfig { $0.flyout.proportional = proportional }
         }
     }
+    @Published private(set) var profileNames: [String] = []
+    @Published private(set) var hotkeyStatuses: [String: HotkeyStatus] = [:]
+    @Published private(set) var wheelActive = false
+    /// Version de la config, pour rafraîchir les vues qui la lisent.
+    @Published private(set) var configRevision = 0
 
     let registry: MonitorRegistry
     let config: ConfigStore
     let log: Log
     let isFake: Bool
+    let brightness: BrightnessController
+    let profiles: ProfileService
+    let osd = OsdController()
+    let switcher: InputSwitcher
+    let hotkeys: HotkeyManager
+    let wheel: WheelMonitor
+    let updater = UpdaterController()
+    private lazy var settingsWindow = SettingsWindowController(model: self, updater: updater)
 
     private let link = ProportionalLink<MonitorKey>()
     /// Dernières cibles du slider commun : un écart ensuite vient d'ailleurs (molette, raccourci, autre app).
@@ -31,6 +42,7 @@ final class AppModel: ObservableObject {
     private var refreshing = false
     private var refreshAgain = false
     private var watcher: DisplayWatcher?
+    private var relay: CliRelayServer?
 
     init(registry: MonitorRegistry, config: ConfigStore, log: Log, isFake: Bool) {
         self.registry = registry
@@ -38,6 +50,11 @@ final class AppModel: ObservableObject {
         self.log = log
         self.isFake = isFake
         proportional = config.current.flyout.proportional
+        brightness = BrightnessController(registry: registry, config: { config.current }, log: log)
+        profiles = ProfileService(registry: registry, config: { config.current }, log: log)
+        switcher = InputSwitcher(registry: registry, config: config, profiles: profiles, osd: osd, log: log)
+        hotkeys = HotkeyManager(log: log)
+        wheel = WheelMonitor(log: log)
     }
 
     /// Écrans réels, ou simulés avec `--fake-monitors`.
@@ -51,14 +68,60 @@ final class AppModel: ObservableObject {
         if let problem = config.loadError { log.info(problem) }
 
         let model = AppModel(registry: registry, config: config, log: log, isFake: isFake)
-        model.watcher = DisplayWatcher { [weak model] in
-            Task { await model?.refresh() }
-        }
-        Task { await model.refresh() }
+        model.start()
         return model
     }
 
+    private func start() {
+        watcher = DisplayWatcher { [weak self] in
+            Task { await self?.refresh() }
+        }
+        switcher.onChange = { [weak self] in self?.reloadCards() }
+        hotkeys.onAction = { [weak self] action in self?.handle(action) }
+        wheel.onNotch = { [weak self] sign in self?.wheelNotch(sign) }
+        applySettings()
+        startRelay()
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stopRelay() }
+        }
+        Task { await refresh() }
+    }
+
     var showAllSlider: Bool { cards.filter(\.isControllable).count > 1 }
+
+    // MARK: - Config
+
+    /// Modifie la config, l'enregistre, et applique ce qui en dépend (raccourcis, molette, noms).
+    func updateConfig(_ change: (inout AppConfig) -> Void) {
+        if let error = config.update(change) { log.info("Config non enregistrée : \(error)") }
+        applySettings()
+        reloadCards()
+    }
+
+    /// Relit la config sur le disque (modifiée à la main ou par une autre version).
+    func reloadConfigFromDisk() {
+        config.reload()
+        applySettings()
+        reloadCards()
+    }
+
+    private func applySettings() {
+        let current = config.current
+        hotkeys.apply(current.hotkeys)
+        hotkeyStatuses = hotkeys.statuses
+        wheel.configure(enabled: current.brightness.wheel.enabled, modifiers: current.brightness.wheel.modifiers)
+        wheelActive = wheel.isRunning
+        profileNames = current.profiles.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        if proportional != current.flyout.proportional { proportional = current.flyout.proportional }
+        configRevision += 1
+    }
+
+    /// État de la molette relu (l'autorisation d'accessibilité a pu être donnée entre-temps).
+    func refreshWheelStatus() {
+        let current = config.current.brightness.wheel
+        if current.enabled && !wheel.isRunning { wheel.configure(enabled: true, modifiers: current.modifiers) }
+        wheelActive = wheel.isRunning
+    }
 
     // MARK: - Écrans
 
@@ -76,7 +139,6 @@ final class AppModel: ObservableObject {
         }
         repeat {
             refreshAgain = false
-            config.reload()
             registry.refresh()
             cards = registry.monitors.map { MonitorCardModel(entry: $0, model: self) }
             resetLink()
@@ -87,14 +149,18 @@ final class AppModel: ObservableObject {
     /// Ouverture du panneau : relecture rapide, sans ré-énumérer.
     func panelOpened() async {
         guard !refreshing else { return }
-        config.reload()
         await detectAndRead(cards)
+    }
+
+    func reloadCards() {
+        for card in cards { card.reload() }
+        updateAllFromCards()
     }
 
     private func detectAndRead(_ targets: [MonitorCardModel]) async {
         let registry = registry
         await withTaskGroup(of: Void.self) { group in
-            for card in targets {
+            for card in targets where !card.entry.isDetached {
                 let entry = card.entry
                 group.addTask {
                     if await registry.ensureDetected(entry) == .ok {
@@ -108,8 +174,19 @@ final class AppModel: ObservableObject {
         updateAllFromCards()
     }
 
+    func openSettings(_ page: SettingsPage = .monitors) {
+        settingsWindow.show(page: page)
+    }
+
     func openConfigFolder() {
-        let url = config.url
+        reveal(config.url)
+    }
+
+    func openLogsFolder() {
+        reveal(Log.defaultFileURL)
+    }
+
+    private func reveal(_ url: URL) {
         let fm = FileManager.default
         if fm.fileExists(atPath: url.path) {
             NSWorkspace.shared.activateFileViewerSelecting([url])
@@ -117,6 +194,115 @@ final class AppModel: ObservableObject {
             try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             NSWorkspace.shared.open(url.deletingLastPathComponent())
         }
+    }
+
+    // MARK: - Raccourcis et molette
+
+    func handle(_ action: HotkeyAction) {
+        Task {
+            switch action {
+            case let .brightness(monitor, sign, step):
+                await adjustBrightness(targets: brightnessTargets(monitor), sign: sign, step: step)
+            case let .input(monitor, inputText):
+                guard case .success(let entry) = registry.resolve(monitor, config: config.current) else {
+                    osd.showMessage(symbol: "exclamationmark.triangle", title: "Écran « \(monitor) » introuvable")
+                    return
+                }
+                guard let code = DisplayNames.resolveInput(config.current, key: entry.key, text: inputText) else {
+                    osd.showMessage(symbol: "exclamationmark.triangle", title: "Source « \(inputText) » inconnue")
+                    return
+                }
+                await switcher.switchInput(entry, to: code)
+            case .profile(let name):
+                await switcher.applyProfile(name)
+            case .profilePicker:
+                switcher.showProfilePicker()
+            }
+        }
+    }
+
+    private func wheelNotch(_ sign: Int) {
+        let fine = NSEvent.modifierFlags.contains(.shift)
+        Task { await adjustBrightness(targets: brightnessTargets(nil), sign: sign, step: fine ? .fine : .normal) }
+    }
+
+    private func adjustBrightness(targets: [MonitorEntry], sign: Int, step: StepKind) async {
+        guard !targets.isEmpty else {
+            osd.showMessage(symbol: "display", title: "Aucun écran pilotable", detail: "Branchez un écran externe compatible DDC/CI.")
+            return
+        }
+        let feedback = await brightness.adjust(targets, sign: sign, step: step)
+        guard let first = feedback.first else { return }
+        let screen = targets.count == 1 ? ScreenLocator.screen(for: targets[0]) : nil
+        osd.showBrightness(first, count: feedback.count, on: screen)
+        reloadCards()
+    }
+
+    /// Écrans visés : celui de la commande, sinon la cible des réglages (sous le curseur, fenêtre active, tous, un écran).
+    /// Curseur ou fenêtre sur un écran sans DDC (écran intégré) : tous les écrans pilotables.
+    func brightnessTargets(_ monitor: String?) -> [MonitorEntry] {
+        let config = config.current
+        let connected = registry.monitors.filter { !$0.isDetached && $0.state.status != .noDdc }
+        if let monitor {
+            if case .success(let entry) = registry.resolve(monitor, config: config) { return [entry] }
+            return []
+        }
+        switch config.brightness.target {
+        case "all":
+            return connected
+        case "focused":
+            return ScreenLocator.entry(on: NSScreen.main, among: connected).map { [$0] } ?? connected
+        case "underCursor", "":
+            return ScreenLocator.entry(on: ScreenLocator.screenUnderCursor, among: connected).map { [$0] } ?? connected
+        default:
+            if case .success(let entry) = registry.resolve(config.brightness.target, config: config) { return [entry] }
+            return ScreenLocator.entry(on: ScreenLocator.screenUnderCursor, among: connected).map { [$0] } ?? connected
+        }
+    }
+
+    // MARK: - Relais du CLI
+
+    private func startRelay() {
+        guard !isFake else { return }
+        let server = CliRelayServer(log: log) { [weak self] args in
+            guard let self else { return CliRelay.Response(stdout: "", stderr: "ScreenPilot se ferme.\n", exitCode: 2) }
+            return await self.runCli(args)
+        }
+        do {
+            try server.start()
+            relay = server
+        } catch {
+            log.info("Relais CLI indisponible : \(error)")
+        }
+    }
+
+    func stopRelay() {
+        relay?.stop()
+        relay = nil
+    }
+
+    private final class Capture: @unchecked Sendable {
+        var out = ""
+        var err = ""
+    }
+
+    private func runCli(_ args: [String]) async -> CliRelay.Response {
+        let capture = Capture()
+        let output = CliOutput(out: { capture.out += $0 }, err: { capture.err += $0 })
+        let environment = CliEnvironment(
+            registry: registry,
+            config: config.current,
+            switchInput: { [weak self] entry, code in
+                guard let self else { return }
+                if !(await self.switcher.switchInput(entry, to: code)) { throw DdcError.noResponse("source") }
+            },
+            applyProfile: { [weak self] name in
+                guard let self else { return ProfileResult(profile: name, found: false, steps: []) }
+                return await self.switcher.applyProfile(name)
+            })
+        let code = await CliRunner.run(args, output: output) { _ in environment }
+        reloadCards()
+        return CliRelay.Response(stdout: capture.out, stderr: capture.err, exitCode: code)
     }
 
     // MARK: - Tous les écrans
@@ -172,7 +358,7 @@ final class AppModel: ObservableObject {
     }
 }
 
-/// Une carte d'écran : nom, luminosité, sources.
+/// Une carte d'écran : nom, luminosité, sources, retour d'un écran détaché.
 @MainActor
 final class MonitorCardModel: ObservableObject, Identifiable {
     let entry: MonitorEntry
@@ -187,7 +373,8 @@ final class MonitorCardModel: ObservableObject, Identifiable {
     @Published private(set) var inputs: [InputView] = []
     @Published private(set) var activeInput: UInt8?
     @Published private(set) var switchingTo: UInt8?
-    @Published private(set) var error: String?
+    @Published private(set) var returnLabel: String?
+    @Published private(set) var returnFailed = false
 
     nonisolated var id: MonitorKey { entry.key }
 
@@ -212,6 +399,8 @@ final class MonitorCardModel: ObservableObject, Identifiable {
         }
         inputs = DisplayNames.inputs(config, key: entry.key, announced: entry.capabilities?.inputSources ?? [], includeHidden: false)
         activeInput = state.input
+        returnLabel = entry.returnInput.map { DisplayNames.inputLabel(config, key: entry.key, code: $0) }
+        returnFailed = entry.returnFailed
     }
 
     /// Slider de la carte.
@@ -225,21 +414,23 @@ final class MonitorCardModel: ObservableObject, Identifiable {
         guard let model, isControllable else { return }
         let state = model.registry.setBrightnessLive(entry, percent: percent)
         brightness = Double(state.brightness ?? 0) * 100 / Double(max(1, state.brightnessMax ?? 100))
-        error = nil
     }
 
     func select(_ code: UInt8) async {
         guard let model, isControllable, switchingTo == nil, code != activeInput else { return }
         switchingTo = code
-        error = nil
         defer { switchingTo = nil }
-        do {
-            try await model.registry.setInput(entry, code: code)
-            activeInput = code
-        } catch {
-            self.error = "Source non changée : \(error)"
-            model.log.info("Source de \(entry.edidName) non changée : \(error)")
-        }
+        await model.switcher.switchInput(entry, to: code)
+        reload()
+    }
+
+    /// Ramène un écran détaché sur la source de ce Mac.
+    func bringBack() async {
+        guard let model, let input = entry.returnInput, switchingTo == nil else { return }
+        switchingTo = input
+        defer { switchingTo = nil }
+        await model.switcher.switchInput(entry, to: input)
+        reload()
     }
 }
 
