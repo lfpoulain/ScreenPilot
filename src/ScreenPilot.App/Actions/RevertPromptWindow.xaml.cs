@@ -1,7 +1,7 @@
-﻿using ScreenPilot.Core;
+﻿using System.Windows.Interop;
 using System.Windows;
-using System.Windows.Interop;
 using ScreenPilot.App.Infrastructure;
+using ScreenPilot.Core;
 using Wpf.Ui.Controls;
 
 namespace ScreenPilot.App.Actions;

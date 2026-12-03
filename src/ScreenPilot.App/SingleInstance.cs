@@ -1,9 +1,9 @@
-namespace ScreenPilot.App;
+﻿namespace ScreenPilot.App;
 
 /// <summary>
 /// Instance unique par session utilisateur (mutex nommé). Un second lancement sans argument
 /// demande à la première instance d'ouvrir son flyout, puis quitte.
-/// Le relais des arguments CLI par named pipe arrive à l'étape 5.
+/// Les commandes CLI, elles, passent par le named pipe (<see cref="Ipc.CliPipeServer"/>).
 /// </summary>
 internal sealed class SingleInstance : IDisposable
 {

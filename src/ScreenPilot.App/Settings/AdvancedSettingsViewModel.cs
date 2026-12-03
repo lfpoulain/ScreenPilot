@@ -1,11 +1,11 @@
-﻿using ScreenPilot.Core;
-using System.Globalization;
+﻿using System.Globalization;
 using System.Windows.Input;
 using ScreenPilot.App.Infrastructure;
 using ScreenPilot.Core.Commands;
 using ScreenPilot.Core.Config;
 using ScreenPilot.Core.Ddc;
 using ScreenPilot.Core.Monitors;
+using ScreenPilot.Core;
 
 namespace ScreenPilot.App.Settings;
 

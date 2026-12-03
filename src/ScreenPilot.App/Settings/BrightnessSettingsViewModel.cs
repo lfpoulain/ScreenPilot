@@ -1,8 +1,8 @@
-﻿using ScreenPilot.Core;
-using ScreenPilot.App.Infrastructure;
+﻿using ScreenPilot.App.Infrastructure;
 using ScreenPilot.App.Input;
 using ScreenPilot.Core.Config;
 using ScreenPilot.Core.Monitors;
+using ScreenPilot.Core;
 
 namespace ScreenPilot.App.Settings;
 

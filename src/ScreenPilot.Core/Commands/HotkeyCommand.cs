@@ -37,7 +37,7 @@ public sealed record BrightnessAction(string? Monitor, int Sign, StepKind Step, 
     }
 }
 
-/// <summary>Changement de source (exécuté à partir de l'étape 5).</summary>
+/// <summary>Changement de source d'un écran.</summary>
 public sealed record InputAction(string Monitor, string Input) : HotkeyAction
 {
     public override string Format() => $"input {Monitor} {Input}";

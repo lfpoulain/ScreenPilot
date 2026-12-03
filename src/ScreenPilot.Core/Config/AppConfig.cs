@@ -25,17 +25,17 @@ public sealed class AppConfig
 
     public Dictionary<string, MonitorConfig> Monitors { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Profil → écran → cible (étape 5).</summary>
+    /// <summary>Profil → écran → cible.</summary>
     public Dictionary<string, Dictionary<string, ProfileTarget>> Profiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public BrightnessConfig Brightness { get; set; } = new();
 
-    /// <summary>Combinaison → commande (étapes 4 et 5).</summary>
+    /// <summary>Combinaison → commande (syntaxe de la CLI).</summary>
     public Dictionary<string, string> Hotkeys { get; set; } = new(DefaultHotkeys, StringComparer.OrdinalIgnoreCase);
 
     public FlyoutConfig Flyout { get; set; } = new();
 
-    /// <summary>« fr » ou « en » (étape 6).</summary>
+    /// <summary>« fr » ou « en ».</summary>
     public string Language { get; set; } = "fr";
 
     public MonitorConfig? Find(string key) => Monitors.TryGetValue(key, out var m) ? m : null;
@@ -61,7 +61,7 @@ public sealed class MonitorConfig
 
     public Dictionary<string, InputConfig> Inputs { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Retour automatique après changement de source (étape 5) ; null = désactivé.</summary>
+    /// <summary>Retour automatique après changement de source ; null = désactivé.</summary>
     public int? AutoRevertSeconds { get; set; }
 
     /// <summary>

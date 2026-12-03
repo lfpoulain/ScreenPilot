@@ -21,7 +21,7 @@ public sealed class MonitorEntry
     public MonitorKey Key { get; }
     public PhysicalMonitor Physical { get; }
 
-    /// <summary>Nom affiché : nom EDID, sinon description dxva2. Le renommage utilisateur arrive à l'étape 3.</summary>
+    /// <summary>Nom affiché : nom EDID, sinon description dxva2. Le nom choisi par l'utilisateur passe par <see cref="Config.DisplayNames"/>.</summary>
     public string Name { get; }
 
     public MonitorCapabilities? Capabilities { get; internal set; }

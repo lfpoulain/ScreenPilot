@@ -7,7 +7,7 @@ namespace ScreenPilot.Core.Commands;
 /// <summary>
 /// Point d'entrée unique des actions (CLI aujourd'hui ; UI, raccourcis et molette ensuite).
 /// Poste dans la file de l'écran et tient le <see cref="StateStore"/> à jour.
-/// Les profils et le retour automatique arrivent à l'étape 5.
+/// Profils : <see cref="ProfileService"/> ; retour automatique et OSD : côté app.
 /// </summary>
 public sealed class CommandService
 {

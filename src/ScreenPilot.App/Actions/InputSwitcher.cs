@@ -1,13 +1,4 @@
-﻿using ScreenPilot.Core;
-using System.Windows.Threading;
-using ScreenPilot.App.Infrastructure;
-using ScreenPilot.App.Osd;
-using ScreenPilot.Core.Commands;
-using ScreenPilot.Core.Config;
-using ScreenPilot.Core.Ddc;
-using ScreenPilot.Core.Monitors;
-using Serilog;
-using Wpf.Ui.Controls;
+﻿using System.Windows.Threading;using ScreenPilot.App.Infrastructure; using ScreenPilot.App.Osd; using ScreenPilot.Core.Commands; using ScreenPilot.Core.Config; using ScreenPilot.Core.Ddc; using ScreenPilot.Core.Monitors; using ScreenPilot.Core; using Serilog; using Wpf.Ui.Controls;
 
 namespace ScreenPilot.App.Actions;
 

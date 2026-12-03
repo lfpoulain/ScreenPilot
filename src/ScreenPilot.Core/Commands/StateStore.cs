@@ -29,7 +29,7 @@ public sealed record MonitorState(MonitorKey Key)
     public DateTimeOffset UpdatedAt { get; init; } = DateTimeOffset.Now;
 }
 
-/// <summary>État de tous les écrans ; publie chaque changement (UI et OSD s'y abonnent à partir de l'étape 2).</summary>
+/// <summary>État de tous les écrans ; publie chaque changement (flyout, réglages et OSD s'y abonnent).</summary>
 public sealed class StateStore
 {
     private readonly ConcurrentDictionary<MonitorKey, MonitorState> _states = new();

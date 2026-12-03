@@ -88,7 +88,20 @@ Une ligne par décision prise hors de la spec, la plus récente en bas.
 - Named pipe : `ScreenPilot.Cli.<utilisateur>.<session>`, `PipeOptions.CurrentUserOnly`, un message JSON préfixé par sa longueur dans chaque sens. Le CLI teste d'abord le mutex de l'app (aucune attente si elle ne tourne pas), sinon connexion en 1,5 s au plus ; en cas d'échec, exécution locale. L'aide, les erreurs de syntaxe et `--fake-monitors` restent locaux.
 - Côté app, les commandes CLI s'exécutent sur le registre et les files de l'app, sans ré-énumération ; changement de source et profils passent par le thread UI (retour automatique, OSD).
 - OSD de message (2 s, en bas au centre de l'écran sous le curseur) pour les changements de source et les profils déclenchés hors du flyout.
-- Toujours ouvert : le shell n'attend pas un exe GUI lancé sans redirection (voir étape 1). Options : stub console `screenpilot.com` à côté de l'exe (≈ 70 Mo en self-contained, ou NativeAOT si la chaîne C++ est installée), ou accepter la limite. À trancher avec le packaging (étape 6).
+- Code de sortie du CLI lancé sans redirection : réglé à l'étape 6 par le lanceur `screenpilot.com`.
+
+## Étape 6 – Finitions
+
+- Sélecteur de profils façon Win+P (commande `profiles`, Ctrl+Alt+P ajouté par la migration 2 → 3 si libre) : pas d'application au relâchement des touches (contrairement à Alt+Tab), pour éviter de changer de source par erreur ; Entrée, clic ou 1-9 appliquent. Le profil suivant le dernier appliqué est présélectionné. Les raccourcis directs vers un profil restent possibles.
+- Touches de fonction seules (F1 à F24) acceptées comme raccourcis ; Windows refuse F12 seule (débogueur), signalé dans la page.
+- Écran interne : décorateur `InternalPanelBackend` autour du backend DDC ; une dalle trouvée dans `WmiMonitorBrightness` répond aux lectures/écritures de 0x10 via WMI, refuse les autres codes et annonce des capabilities minimales. Même file, même cumul, même OSD que le DDC. Testé avec un faux WMI seulement (poste fixe sans dalle interne).
+- Mode avancé : lecture/écriture de n'importe quel code VCP (page Avancé, `screenpilot vcp`). Une écriture de 0x60 ou 0x10 passe par les chemins habituels (retour automatique, état).
+- Traduction : façon gettext, le texte français sert de clé (`L.T`, `L.F`), anglais dans `L.English`, retour au français si une traduction manque. Le XAML n'est pas modifié : en anglais, l'arbre de chaque fenêtre est parcouru après ses mises en page (WPF ne diffuse `Loaded` qu'aux éléments qui l'écoutent, et les valeurs posées par un DataTemplate ne sont pas « locales »). Langue appliquée au démarrage, bouton « Redémarrer ». La CLI reste en français.
+- Mises à jour : Velopack 1.2.0, source = releases GitHub du dépôt (`UpdateRepository` dans le csproj, vide = désactivé). Vérification 1 min après le démarrage puis toutes les 6 h, téléchargement silencieux, installation à la fermeture (`WaitExitThenApplyUpdates`) ou tout de suite depuis Général. Inactif hors installation Velopack (build de dev).
+- `screenpilot.com` : lanceur NativeAOT (1,7 Mo) qui relaie à `screenpilot.exe` et rend son code de sortie ; sans argument il lance l'app sans attendre. Option PATH dans Général, retirée à la désinstallation avec l'entrée de démarrage.
+- Runtime embarqué épinglé au correctif 8.0.33 (`RuntimeFrameworkVersion`) : celui du SDK de la machine de build a une vulnérabilité connue.
+- Release : `build/release.ps1` (tests, publication, `.com`, `vpk pack`, et avec `-Publish` deltas + `vpk upload`), lancé par le workflow sur un tag `vX.Y.Z`. Paquet `ScreenPilot` : installé dans `%LOCALAPPDATA%\ScreenPilot` (à côté des journaux et du cache, effacés à la désinstallation ; la config reste dans `%APPDATA%`).
+- Exe non signé (pas de certificat Authenticode) : SmartScreen prévient au premier lancement, documenté dans le README.
 
 ## Matériel constaté sur le poste de dev
 

@@ -1,11 +1,11 @@
-﻿using ScreenPilot.Core;
-using System.Windows;
-using System.Windows.Controls;
+﻿using System.Windows.Controls;
 using System.Windows.Media.Imaging;
+using System.Windows;
 using H.NotifyIcon;
-using Microsoft.Win32;
-using Wpf.Ui.Controls;
 using MenuItem = Wpf.Ui.Controls.MenuItem;
+using Microsoft.Win32;
+using ScreenPilot.Core;
+using Wpf.Ui.Controls;
 
 namespace ScreenPilot.App.Tray;
 

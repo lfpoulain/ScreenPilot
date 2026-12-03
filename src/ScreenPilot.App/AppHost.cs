@@ -1,18 +1,18 @@
-﻿using ScreenPilot.Core;
-using System.Diagnostics;
-using System.Windows;
-using System.Windows.Media;
+﻿using System.Diagnostics;
 using System.Windows.Media.Imaging;
+using System.Windows.Media;
 using System.Windows.Threading;
+using System.Windows;
 using ScreenPilot.App.Actions;
 using ScreenPilot.App.Cli;
 using ScreenPilot.App.Flyout;
-using ScreenPilot.App.Ipc;
 using ScreenPilot.App.Infrastructure;
 using ScreenPilot.App.Input;
+using ScreenPilot.App.Ipc;
 using ScreenPilot.App.Osd;
 using ScreenPilot.App.Settings;
 using ScreenPilot.App.Tray;
+using ScreenPilot.Core;
 
 using ScreenPilot.Core.Commands;
 using ScreenPilot.Core.Config;

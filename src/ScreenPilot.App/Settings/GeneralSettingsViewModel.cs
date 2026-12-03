@@ -1,9 +1,9 @@
-﻿using ScreenPilot.Core;
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Reflection;
 using System.Windows.Input;
 using ScreenPilot.App.Infrastructure;
 using ScreenPilot.Core.Config;
+using ScreenPilot.Core;
 using Serilog;
 
 namespace ScreenPilot.App.Settings;
