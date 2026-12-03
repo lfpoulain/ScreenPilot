@@ -1,3 +1,4 @@
+﻿using ScreenPilot.Core;
 using ScreenPilot.App.Infrastructure;
 using ScreenPilot.App.Input;
 using ScreenPilot.Core.Config;
@@ -23,8 +24,8 @@ public sealed class BrightnessSettingsViewModel : ObservableObject
     public IReadOnlyList<Choice> ModifierChoices { get; } = new[]
     {
         new Choice("Ctrl+Alt", "Ctrl + Alt"),
-        new Choice("Ctrl+Shift", "Ctrl + Maj"),
-        new Choice("Alt+Shift", "Alt + Maj"),
+        new Choice("Ctrl+Shift", L.T("Ctrl + Maj")),
+        new Choice("Alt+Shift", L.T("Alt + Maj")),
         new Choice("Ctrl+Win", "Ctrl + Win"),
         new Choice("Alt+Win", "Alt + Win"),
     };
@@ -88,15 +89,15 @@ public sealed class BrightnessSettingsViewModel : ObservableObject
         var config = _config.Current;
         var choices = new List<Choice>
         {
-            new(BrightnessTargets.UnderCursor, "Écran sous le curseur"),
-            new(BrightnessTargets.ActiveWindow, "Écran de la fenêtre active"),
-            new(BrightnessTargets.All, "Tous les écrans"),
+            new(BrightnessTargets.UnderCursor, L.T("Écran sous le curseur")),
+            new(BrightnessTargets.ActiveWindow, L.T("Écran de la fenêtre active")),
+            new(BrightnessTargets.All, L.T("Tous les écrans")),
         };
-        choices.AddRange(_registry.Monitors.Select(m => new Choice(m.Key.ToString(), "Toujours : " + DisplayNames.MonitorName(config, m))));
+        choices.AddRange(_registry.Monitors.Select(m => new Choice(m.Key.ToString(), L.F("Toujours : {0}", DisplayNames.MonitorName(config, m)))));
 
         // Écran fixe débranché : on le garde dans la liste pour ne pas perdre le réglage.
         if (choices.All(c => !string.Equals(c.Value, config.Brightness.Target, StringComparison.OrdinalIgnoreCase)))
-            choices.Add(new Choice(config.Brightness.Target, $"Toujours : {config.Brightness.Target} (non connecté)"));
+            choices.Add(new Choice(config.Brightness.Target, L.F("Toujours : {0}", L.F("{0} (non connecté)", config.Brightness.Target))));
 
         TargetChoices = choices;
         Raise(nameof(TargetChoices));

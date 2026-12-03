@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace ScreenPilot.Core.Config;
@@ -9,7 +9,7 @@ namespace ScreenPilot.Core.Config;
 /// </summary>
 public sealed class AppConfig
 {
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
 
     /// <summary>Raccourcis de luminosité actifs par défaut (spec) ; ajoutés aux configs existantes par la migration 1 → 2.</summary>
     public static IReadOnlyDictionary<string, string> DefaultHotkeys { get; } = new Dictionary<string, string>
@@ -18,6 +18,7 @@ public sealed class AppConfig
         ["Ctrl+Alt+Down"] = "brightness -step",
         ["Ctrl+Alt+Shift+Up"] = "brightness +fineStep",
         ["Ctrl+Alt+Shift+Down"] = "brightness -fineStep",
+        ["Ctrl+Alt+P"] = "profiles",
     };
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;

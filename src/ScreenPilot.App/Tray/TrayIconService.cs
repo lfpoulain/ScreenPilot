@@ -1,4 +1,5 @@
-﻿using System.Windows;
+﻿using ScreenPilot.Core;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
 using H.NotifyIcon;
@@ -17,9 +18,9 @@ internal sealed class TrayIconService : IDisposable
         Func<IReadOnlyList<string>> profileNames, Action<string> applyProfile)
     {
         var menu = new ContextMenu();
-        var profiles = new MenuItem { Header = "Profils", Icon = new SymbolIcon { Symbol = SymbolRegular.Layer24 } };
+        var profiles = new MenuItem { Header = L.T("Profils"), Icon = new SymbolIcon { Symbol = SymbolRegular.Layer24 } };
         menu.Items.Add(profiles);
-        menu.Items.Add(Item("Réglages…", SymbolRegular.Settings24, openSettings));
+        menu.Items.Add(Item(L.T("Réglages…"), SymbolRegular.Settings24, openSettings));
         menu.Items.Add(new Separator());
 
         // Sous-menu reconstruit à chaque ouverture : les profils changent dans les réglages.
@@ -28,12 +29,12 @@ internal sealed class TrayIconService : IDisposable
             profiles.Items.Clear();
             var names = profileNames();
             foreach (var name in names) profiles.Items.Add(Item(name, SymbolRegular.Layer24, () => applyProfile(name)));
-            if (names.Count == 0) profiles.Items.Add(new MenuItem { Header = "Aucun profil (Réglages > Profils)", IsEnabled = false });
+            if (names.Count == 0) profiles.Items.Add(new MenuItem { Header = L.T("Aucun profil (Réglages > Profils)"), IsEnabled = false });
         };
-        menu.Items.Add(Item("Rafraîchir les écrans", SymbolRegular.ArrowSync24, refresh));
-        menu.Items.Add(Item("Ouvrir les logs", SymbolRegular.DocumentText24, openLogs));
+        menu.Items.Add(Item(L.T("Rafraîchir les écrans"), SymbolRegular.ArrowSync24, refresh));
+        menu.Items.Add(Item(L.T("Ouvrir les logs"), SymbolRegular.DocumentText24, openLogs));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Item("Quitter", SymbolRegular.Dismiss24, quit));
+        menu.Items.Add(Item(L.T("Quitter"), SymbolRegular.Dismiss24, quit));
 
         _icon = new TaskbarIcon
         {

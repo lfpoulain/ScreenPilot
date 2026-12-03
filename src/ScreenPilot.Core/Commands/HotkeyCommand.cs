@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 namespace ScreenPilot.Core.Commands;
 
@@ -43,17 +43,25 @@ public sealed record InputAction(string Monitor, string Input) : HotkeyAction
     public override string Format() => $"input {Monitor} {Input}";
 }
 
-/// <summary>Application d'un profil (exécutée à partir de l'étape 5).</summary>
+/// <summary>Application directe d'un profil.</summary>
 public sealed record ProfileAction(string Profile) : HotkeyAction
 {
     public override string Format() => $"profile {Profile}";
+}
+
+/// <summary>Ouvre le sélecteur de profils (façon Win+P) ; un nouvel appui passe au profil suivant.</summary>
+public sealed record ProfilePickerAction : HotkeyAction
+{
+    public const string Command = "profiles";
+
+    public override string Format() => Command;
 }
 
 public static class HotkeyCommandParser
 {
     /// <summary>
     /// <c>brightness [écran] +step|-step|+fineStep|-fineStep|+N|-N</c>, <c>input &lt;écran&gt; &lt;source&gt;</c>,
-    /// <c>profile &lt;nom&gt;</c>. Un nom d'écran peut contenir des espaces. Null si la commande est invalide.
+    /// <c>profile &lt;nom&gt;</c>, <c>profiles</c> (sélecteur). Un nom d'écran peut contenir des espaces. Null si la commande est invalide.
     /// </summary>
     public static HotkeyAction? Parse(string? text)
     {
@@ -75,6 +83,8 @@ public static class HotkeyCommandParser
                 return new InputAction(string.Join(' ', tokens[1..^1]), tokens[^1]);
             case "profile" when tokens.Length >= 2:
                 return new ProfileAction(string.Join(' ', tokens[1..]));
+            case ProfilePickerAction.Command when tokens.Length == 1:
+                return new ProfilePickerAction();
             default:
                 return null;
         }

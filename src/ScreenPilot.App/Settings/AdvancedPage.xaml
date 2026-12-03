@@ -1,0 +1,79 @@
+<Page
+    x:Class="ScreenPilot.App.Settings.AdvancedPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:local="clr-namespace:ScreenPilot.App.Settings"
+    mc:Ignorable="d"
+    d:DataContext="{d:DesignInstance Type=local:AdvancedSettingsViewModel}"
+    Title="Avancé">
+
+    <Page.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    </Page.Resources>
+
+    <!-- Défilement assuré par la NavigationView. -->
+    <StackPanel Margin="32,8,32,32" MaxWidth="900">
+        <ui:TextBlock Margin="0,0,0,4" FontTypography="Title" Text="Avancé" />
+        <ui:TextBlock Margin="0,0,0,16" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                      Text="Lire ou écrire un code VCP quelconque (MCCS), pour diagnostiquer un écran. Équivalent en ligne de commande : screenpilot vcp &lt;écran&gt; get|set &lt;code&gt; [valeur]." />
+
+        <ui:InfoBar Margin="0,0,0,16" IsOpen="True" IsClosable="False" Severity="Warning" Title="Prudence en écriture"
+                    Message="Écrire un code mal connu peut changer des réglages de l'écran (couleurs, mode, réinitialisation d'usine avec 0x04). Préférez la lecture, et notez la valeur d'origine avant d'écrire." />
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="90" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <ui:TextBlock VerticalAlignment="Center" Text="Écran" />
+            <ComboBox Grid.Column="1" Grid.ColumnSpan="2" Width="320" HorizontalAlignment="Left"
+                      ItemsSource="{Binding MonitorChoices}" SelectedItem="{Binding Monitor}" DisplayMemberPath="Label" AutomationProperties.Name="Écran" />
+            <ui:TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,0" FontTypography="Caption" FontFamily="Consolas"
+                          TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding AnnouncedCodes}" />
+
+            <ui:TextBlock Grid.Row="2" Margin="0,16,0,0" VerticalAlignment="Center" Text="Code" />
+            <StackPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,16,0,0" Orientation="Horizontal">
+                <ui:TextBox Width="120" FontFamily="Consolas" PlaceholderText="10" Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.Name="Code VCP" />
+                <ui:Button Margin="8,0,0,0" Content="Lire" Command="{Binding ReadCommand}">
+                    <ui:Button.Icon><ui:SymbolIcon Symbol="Eye24" /></ui:Button.Icon>
+                </ui:Button>
+            </StackPanel>
+
+            <ui:TextBlock Grid.Row="3" Margin="0,12,0,0" VerticalAlignment="Center" Text="Valeur" />
+            <StackPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,12,0,0" Orientation="Horizontal">
+                <ui:TextBox Width="120" FontFamily="Consolas" PlaceholderText="50 ou 0x11" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.Name="Valeur à écrire" />
+                <ui:Button Margin="8,0,0,0" Content="Écrire" Command="{Binding WriteCommand}">
+                    <ui:Button.Icon><ui:SymbolIcon Symbol="Edit24" /></ui:Button.Icon>
+                </ui:Button>
+                <ui:ProgressRing Margin="12,0,0,0" Width="18" Height="18" IsIndeterminate="True"
+                                 Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
+            </StackPanel>
+        </Grid>
+
+        <ui:TextBlock Margin="90,16,0,0" FontFamily="Consolas" TextWrapping="Wrap" Text="{Binding Result}"
+                      Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibility}}">
+            <ui:TextBlock.Style>
+                <Style TargetType="ui:TextBlock">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsError}" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </ui:TextBlock.Style>
+        </ui:TextBlock>
+    </StackPanel>
+</Page>

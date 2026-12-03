@@ -1,4 +1,5 @@
-﻿using System.Collections.ObjectModel;
+﻿using ScreenPilot.Core;
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -106,8 +107,8 @@ public sealed class MonitorSettingsViewModel : ObservableObject
 
     public string? StatusText => Status switch
     {
-        MonitorStatus.NoDdc => "Cet écran ne répond pas en DDC/CI. Activez DDC/CI dans son menu, ou branchez-le sans adaptateur ni dock. Le renommage reste possible.",
-        MonitorStatus.NoResponse => "Cet écran n'a pas répondu à la dernière commande.",
+        MonitorStatus.NoDdc => L.T("Cet écran ne répond pas en DDC/CI. Activez DDC/CI dans son menu, ou branchez-le sans adaptateur ni dock. Le renommage reste possible."),
+        MonitorStatus.NoResponse => L.T("Cet écran n'a pas répondu à la dernière commande."),
         _ => null,
     };
 
@@ -257,12 +258,12 @@ public sealed class MonitorSettingsViewModel : ObservableObject
         var text = NewManualCode.Trim();
         if (!InputSources.TryParse(text, out var code) || code == 0)
         {
-            ManualError = "Code invalide : un octet hexa, par exemple 1B ou 0x90.";
+            ManualError = L.T("Code invalide : un octet hexa, par exemple 1B ou 0x90.");
             return;
         }
         if (Inputs.Any(i => i.Code == code))
         {
-            ManualError = $"La source {InputSources.Hex(code)} est déjà dans la liste.";
+            ManualError = L.F("La source {0} est déjà dans la liste.", InputSources.Hex(code));
             return;
         }
 
@@ -292,7 +293,7 @@ public sealed class MonitorSettingsViewModel : ObservableObject
         catch (Exception ex) when (ex is DdcException or ObjectDisposedException)
         {
             _log.Information("Lecture des capabilities de {Monitor} impossible : {Error}", Title, ex.Message);
-            Capabilities = $"Pas de réponse de l'écran ({ex.Message}).";
+            Capabilities = L.F("Pas de réponse de l'écran ({0}).", ex.Message);
         }
         finally
         {

@@ -1,4 +1,4 @@
-using ScreenPilot.Core.Commands;
+﻿using ScreenPilot.Core.Commands;
 using ScreenPilot.Core.Config;
 using ScreenPilot.Core.Ddc;
 using ScreenPilot.Core.Monitors;
@@ -34,7 +34,9 @@ internal sealed class LocalCliHost : ICliHost
 
     public LocalCliHost(bool fake, ILogger log)
     {
-        _backend = fake ? FakeDdcBackend.CreateDefault() : new Dxva2Backend(log);
+        _backend = fake
+            ? FakeDdcBackend.CreateDefault()
+            : new InternalPanelBackend(new Dxva2Backend(log), new WmiInternalBrightness(), log);
         State = new StateStore();
         var cache = fake ? CapabilitiesCache.Disabled : new CapabilitiesCache(CapabilitiesCache.DefaultDirectory);
         Registry = new MonitorRegistry(_backend, cache, State, log);

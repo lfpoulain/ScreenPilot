@@ -1,0 +1,52 @@
+﻿<ui:FluentWindow
+    x:Class="ScreenPilot.App.Actions.ProfilePickerWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:local="clr-namespace:ScreenPilot.App.Actions"
+    Title="ScreenPilot – Profils"
+    Width="420"
+    MinWidth="420"
+    MinHeight="0"
+    SizeToContent="Height"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    Topmost="True"
+    WindowStartupLocation="Manual"
+    ExtendsContentIntoTitleBar="True"
+    WindowBackdropType="Acrylic"
+    WindowCornerPreference="Round">
+    <StackPanel Margin="16,14,16,14">
+        <StackPanel Orientation="Horizontal" Margin="4,0,0,10">
+            <ui:SymbolIcon Symbol="Layer24" FontSize="20" VerticalAlignment="Center" Margin="0,0,10,0" />
+            <ui:TextBlock FontTypography="BodyStrong" VerticalAlignment="Center" Text="Profils" />
+        </StackPanel>
+
+        <ListBox x:Name="List" BorderThickness="0" Background="Transparent" MaxHeight="520"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" KeyboardNavigation.DirectionalNavigation="Cycle">
+            <ListBox.ItemTemplate>
+                <DataTemplate DataType="{x:Type local:ProfilePickerItem}">
+                    <Grid Margin="2,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="28" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="22" Height="22" CornerRadius="4" VerticalAlignment="Center"
+                                Background="{DynamicResource ControlFillColorSecondaryBrush}">
+                            <ui:TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontTypography="Caption" Text="{Binding Number}" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                            <ui:TextBlock FontTypography="BodyStrong" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                            <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                          Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <ui:TextBlock x:Name="Hint" Margin="4,10,0,0" FontTypography="Caption" TextWrapping="Wrap"
+                      Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                      Text="↑ ↓ ou le raccourci pour choisir · Entrée ou 1-9 pour appliquer · Échap pour annuler" />
+    </StackPanel>
+</ui:FluentWindow>

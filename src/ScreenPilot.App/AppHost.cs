@@ -1,4 +1,5 @@
-﻿using System.Diagnostics;
+﻿using ScreenPilot.Core;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -49,13 +50,16 @@ internal sealed class AppHost : IDisposable
     private BrightnessSettingsViewModel? _settingsBrightness;
     private ShortcutsSettingsViewModel? _settingsShortcuts;
     private ProfilesSettingsViewModel? _settingsProfiles;
+    private AdvancedSettingsViewModel? _settingsAdvanced;
 
     public AppHost(AppOptions options, ILogger log)
     {
         _options = options;
         _rootLog = log;
         _log = log.ForContext<AppHost>();
-        _backend = options.FakeMonitors ? FakeDdcBackend.CreateDefault() : new Dxva2Backend(log);
+        _backend = options.FakeMonitors
+            ? FakeDdcBackend.CreateDefault()
+            : new InternalPanelBackend(new Dxva2Backend(log), new WmiInternalBrightness(), log);
         _state = new StateStore();
         var cache = options.FakeMonitors ? CapabilitiesCache.Disabled : new CapabilitiesCache(CapabilitiesCache.DefaultDirectory);
         _registry = new MonitorRegistry(_backend, cache, _state, log);
@@ -141,7 +145,9 @@ internal sealed class AppHost : IDisposable
             _settingsBrightness = new BrightnessSettingsViewModel(_config, _registry);
             _settingsShortcuts = new ShortcutsSettingsViewModel(_config, _registry, _hotkeys);
             _settingsProfiles = new ProfilesSettingsViewModel(_config, _commands, _profiles, name => _ = _switcher.ApplyProfileAsync(name));
-            _settings = new SettingsWindow(_settingsMonitors, _settingsBrightness, _settingsProfiles, _settingsShortcuts, new GeneralSettingsViewModel(_config, _rootLog));
+            _settingsAdvanced = new AdvancedSettingsViewModel(_commands, _config, (m, input) => _switcher.SwitchAsync(m, input));
+            _settings = new SettingsWindow(_settingsMonitors, _settingsBrightness, _settingsProfiles, _settingsShortcuts, _settingsAdvanced,
+                new GeneralSettingsViewModel(_config, _rootLog));
             _settings.Closed += (_, _) =>
             {
                 _settings = null;
@@ -149,6 +155,7 @@ internal sealed class AppHost : IDisposable
                 _settingsBrightness = null;
                 _settingsShortcuts = null;
                 _settingsProfiles = null;
+                _settingsAdvanced = null;
                 ScheduleTrimIfIdle();
             };
         }
@@ -181,6 +188,7 @@ internal sealed class AppHost : IDisposable
         _settingsBrightness?.Reload();
         _settingsShortcuts?.Reload();
         _settingsProfiles?.Reload();
+        _settingsAdvanced?.Reload();
         ScheduleTrimIfIdle();
     }
 
@@ -205,14 +213,17 @@ internal sealed class AppHost : IDisposable
                 var config = _config.Current;
                 var monitor = _registry.Resolve(i.Monitor, m => config.Find(m.Key.ToString())?.Name);
                 if (monitor is null)
-                    _osd.ShowMessage(Wpf.Ui.Controls.SymbolRegular.Warning24, $"Écran « {i.Monitor} » introuvable");
+                    _osd.ShowMessage(Wpf.Ui.Controls.SymbolRegular.Warning24, L.F("Écran « {0} » introuvable", i.Monitor));
                 else if (!DisplayNames.TryResolveInput(config, monitor.Key, i.Input, out var input))
-                    _osd.ShowMessage(Wpf.Ui.Controls.SymbolRegular.Warning24, DisplayNames.MonitorName(config, monitor), $"Source « {i.Input} » inconnue");
+                    _osd.ShowMessage(Wpf.Ui.Controls.SymbolRegular.Warning24, DisplayNames.MonitorName(config, monitor), L.F("Source « {0} » inconnue", i.Input));
                 else
                     _ = _switcher.SwitchAsync(monitor, input);
                 break;
             case ProfileAction p:
                 _ = _switcher.ApplyProfileAsync(p.Profile);
+                break;
+            case ProfilePickerAction:
+                _switcher.ShowProfilePicker();
                 break;
             default:
                 _log.Warning("Raccourci {Combo} : commande invalide « {Command} »", combo, command);
@@ -283,6 +294,7 @@ internal sealed class AppHost : IDisposable
                     "brightness" => typeof(BrightnessPage),
                     "shortcuts" => typeof(ShortcutsPage),
                     "profiles" => typeof(ProfilesPage),
+                    "advanced" => typeof(AdvancedPage),
                     _ => null,
                 };
                 if (page is not null) _settings!.Navigation.Navigate(page);
@@ -339,7 +351,7 @@ internal sealed class AppHost : IDisposable
         public async Task<MonitorState> SwitchInputAsync(MonitorEntry monitor, byte input, CancellationToken ct)
         {
             var ok = await _dispatcher.InvokeAsync(() => _app._switcher.SwitchAsync(monitor, input)).Task.Unwrap().ConfigureAwait(false);
-            if (!ok) throw new DdcException("l'écran n'a pas accepté la commande");
+            if (!ok) throw new DdcException(L.T("l'écran n'a pas accepté la commande"));
             return State.Get(monitor.Key);
         }
 

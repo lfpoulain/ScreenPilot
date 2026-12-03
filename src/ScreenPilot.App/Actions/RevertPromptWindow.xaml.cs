@@ -1,3 +1,4 @@
+﻿using ScreenPilot.Core;
 using System.Windows;
 using System.Windows.Interop;
 using ScreenPilot.App.Infrastructure;
@@ -19,8 +20,8 @@ public partial class RevertPromptWindow : FluentWindow
     {
         Details.Text = string.Join(Environment.NewLine, lines);
         Countdown.Text = secondsLeft <= 1
-            ? "Retour automatique dans 1 seconde."
-            : $"Retour automatique dans {secondsLeft} secondes.";
+            ? L.T("Retour automatique dans 1 seconde.")
+            : L.F("Retour automatique dans {0} secondes.", secondsLeft);
     }
 
     /// <summary>Centre la fenêtre dans la zone de travail de l'écran donné, puis l'active.</summary>

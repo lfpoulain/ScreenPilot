@@ -90,6 +90,16 @@ internal static class CliApp
             ctx => CapsAsync(ctx, pr.GetValue(capsMonitor)!, pr.GetValue(refresh), ct)));
         root.Subcommands.Add(caps);
 
+        // vcp <écran> get <code> | set <code> <valeur>
+        var vcpMonitor = MonitorArgument();
+        var vcpOperation = new Argument<string>("opération") { Description = "get ou set" };
+        var vcpCode = new Argument<string>("code") { Description = "Code VCP hexa (0x10, 60…)" };
+        var vcpValue = new Argument<string?>("valeur") { Description = "Pour set : décimal ou 0x…", Arity = ArgumentArity.ZeroOrOne };
+        var vcp = new Command("vcp", "Mode avancé : lit ou écrit un code VCP quelconque") { vcpMonitor, vcpOperation, vcpCode, vcpValue };
+        vcp.SetAction((pr, ct) => WithContext(pr, json, fake, output, error, hostFactory,
+            ctx => VcpAsync(ctx, pr.GetValue(vcpMonitor)!, pr.GetValue(vcpOperation)!, pr.GetValue(vcpCode)!, pr.GetValue(vcpValue), ct)));
+        root.Subcommands.Add(vcp);
+
         // profile <nom>
         var profileName = new Argument<string[]>("nom") { Description = "Nom du profil (réglages > Profils)", Arity = ArgumentArity.OneOrMore };
         var profile = new Command("profile", "Applique un profil") { profileName };
@@ -277,7 +287,68 @@ internal static class CliApp
             ctx.Out.WriteLine($"Profil « {result.Profile} » :");
             foreach (var s in result.Steps) ctx.Out.WriteLine($"  {(s.Applied ? "ok" : "--")}  {s.MonitorName} : {s.Detail}");
         }
-        return result.Steps.Any(s => s.Detail == "pas de réponse DDC") ? ExitNoDdcResponse : ExitOk;
+        return result.Steps.Any(s => s.Detail == ProfileService.NoDdcResponse) ? ExitNoDdcResponse : ExitOk;
+    }
+
+    private static async Task<int> VcpAsync(CliContext ctx, string monitorQuery, string operation, string codeText, string? valueText, CancellationToken ct)
+    {
+        var set = operation.Equals("set", StringComparison.OrdinalIgnoreCase);
+        if (!set && !operation.Equals("get", StringComparison.OrdinalIgnoreCase))
+        {
+            ctx.Err.WriteLine($"Opération invalide : « {operation} ». Attendu get ou set.");
+            return ExitInvalidArgument;
+        }
+        if (!IsHexCode(codeText) || !InputSources.TryParse(codeText, out var code))
+        {
+            ctx.Err.WriteLine($"Code VCP invalide : « {codeText} ». Attendu un octet hexa (0x10, 60…).");
+            return ExitInvalidArgument;
+        }
+        uint value = 0;
+        if (set && !TryParseValue(valueText, out value))
+        {
+            ctx.Err.WriteLine($"Valeur invalide : « {valueText} ». Attendu un entier (70) ou de l'hexa (0x11).");
+            return ExitInvalidArgument;
+        }
+
+        if (ctx.Resolve(monitorQuery) is not { } monitor) return ExitMonitorNotFound;
+        if (await ctx.RequireDdcAsync(monitor, ct).ConfigureAwait(false) is { } refused) return refused;
+
+        try
+        {
+            if (set)
+            {
+                if (code == VcpCodes.InputSource && value <= 0xFF) await ctx.Host.SwitchInputAsync(monitor, (byte)value, ct).ConfigureAwait(false);
+                else await ctx.Commands.WriteVcpAsync(monitor, code, value, ct).ConfigureAwait(false);
+            }
+            var read = await ctx.Commands.ReadVcpAsync(monitor, code, ct).ConfigureAwait(false);
+            if (ctx.Json)
+                ctx.WriteJson(new { monitor = ctx.NameOf(monitor), key = monitor.Key.ToString(), code = $"0x{code:X2}", current = read.Current, maximum = read.Maximum, type = read.CodeType == 0 ? "momentary" : "parameter" });
+            else
+                ctx.Out.WriteLine($"{ctx.NameOf(monitor)} : VCP 0x{code:X2} = {read.Current} (0x{read.Current:X}), max {read.Maximum}");
+            return ExitOk;
+        }
+        catch (DdcException ex)
+        {
+            return ctx.DdcFailure(monitor, ex);
+        }
+    }
+
+    /// <summary>Un code VCP s'écrit en hexa : « HDMI1 » est un nom de source, pas un code.</summary>
+    private static bool IsHexCode(string text)
+    {
+        var t = text.Trim();
+        if (t.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) t = t[2..];
+        return t.Length is 1 or 2 && t.All(char.IsAsciiHexDigit);
+    }
+
+    private static bool TryParseValue(string? text, out uint value)
+    {
+        value = 0;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var t = text.Trim();
+        return t.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+            ? uint.TryParse(t[2..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value)
+            : uint.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out value);
     }
 
     private static string StatusText(string status) => status switch

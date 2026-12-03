@@ -1,3 +1,4 @@
+﻿using ScreenPilot.Core;
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using ScreenPilot.App.Infrastructure;
@@ -70,10 +71,10 @@ public sealed class ProfilesSettingsViewModel : ObservableObject
     internal string? ValidateName(string name, string? current)
     {
         var trimmed = name.Trim();
-        if (trimmed.Length == 0) return "Donnez un nom au profil.";
+        if (trimmed.Length == 0) return L.T("Donnez un nom au profil.");
         var clash = _config.Current.Profiles.Keys.Any(k => string.Equals(k, trimmed, StringComparison.OrdinalIgnoreCase)
                                                            && !string.Equals(k, current, StringComparison.OrdinalIgnoreCase));
-        return clash ? $"Un profil « {trimmed} » existe déjà." : null;
+        return clash ? L.F("Un profil « {0} » existe déjà.", trimmed) : null;
     }
 
     internal void Save(string name, Dictionary<string, ProfileTarget> targets) =>
@@ -199,9 +200,9 @@ public sealed class ProfileEditViewModel : ObservableObject
 
     public string Summary => Rows.Count(r => r.IsIncluded) switch
     {
-        0 => "Ne change rien",
-        1 => "1 écran",
-        var n => $"{n} écrans",
+        0 => L.T("Ne change rien"),
+        1 => L.T("1 écran"),
+        var n => L.F("{0} écrans", n),
     };
 
     public ObservableCollection<ProfileRowViewModel> Rows { get; } = new();
@@ -222,7 +223,7 @@ public sealed class ProfileEditViewModel : ObservableObject
 
 public sealed class ProfileRowViewModel : ObservableObject
 {
-    private static readonly Choice Unchanged = new("", "Ne pas changer");
+    private static readonly Choice Unchanged = new("", L.T("Ne pas changer"));
 
     private readonly ProfileEditViewModel _owner;
     private Choice? _input;
@@ -233,7 +234,7 @@ public sealed class ProfileRowViewModel : ObservableObject
     {
         _owner = owner;
         Key = key;
-        MonitorName = monitor is null ? $"{config.Find(key)?.Name ?? key} (non connecté)" : DisplayNames.MonitorName(config, monitor);
+        MonitorName = monitor is null ? L.F("{0} (non connecté)", config.Find(key)?.Name ?? key) : DisplayNames.MonitorName(config, monitor);
 
         var choices = new List<Choice> { Unchanged };
         if (monitor is not null)

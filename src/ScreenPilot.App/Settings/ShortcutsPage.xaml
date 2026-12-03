@@ -19,7 +19,7 @@
     <StackPanel Margin="32,8,32,32" MaxWidth="980">
         <ui:TextBlock Margin="0,0,0,4" FontTypography="Title" Text="Raccourcis" />
         <ui:TextBlock Margin="0,0,0,16" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
-                      Text="Raccourcis globaux, actifs dans toutes les applications. Cliquez dans un champ puis appuyez sur la combinaison voulue (Retour arrière pour effacer). Chaque raccourci règle la luminosité, change la source d'un écran ou applique un profil." />
+                      Text="Raccourcis globaux, actifs dans toutes les applications. Cliquez dans un champ puis appuyez sur la combinaison voulue (Retour arrière pour effacer). Une touche de fonction seule (F1 à F24, utile pour un clavier macro ou un Stream Deck) est acceptée. Chaque raccourci règle la luminosité, change la source d'un écran ou applique un profil." />
 
         <Grid Margin="0,0,0,6">
             <Grid.ColumnDefinitions>

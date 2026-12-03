@@ -187,6 +187,9 @@ public sealed class BrightnessControllerTests
     [Fact]
     public void Input_and_profile_commands_parse()
     {
+        Assert.IsType<ProfilePickerAction>(HotkeyCommandParser.Parse("profiles"));
+        Assert.Equal("profiles", new ProfilePickerAction().Format());
+        Assert.Null(HotkeyCommandParser.Parse("profiles extra"));
         Assert.Equal(new InputAction("ProArt", "0F"), HotkeyCommandParser.Parse("input ProArt 0F"));
         Assert.Equal(new ProfileAction("Mac sur ProArt"), HotkeyCommandParser.Parse("profile Mac sur ProArt"));
     }

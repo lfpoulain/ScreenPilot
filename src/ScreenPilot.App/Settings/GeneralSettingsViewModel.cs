@@ -1,3 +1,4 @@
+﻿using ScreenPilot.Core;
 using System.Diagnostics;
 using System.Reflection;
 using System.Windows.Input;
@@ -13,9 +14,17 @@ public sealed class GeneralSettingsViewModel : ObservableObject
     private bool _startWithWindows;
     private string? _startupError;
 
+    private readonly ConfigStore _config;
+
     public GeneralSettingsViewModel(ConfigStore config, ILogger log)
     {
         _log = log;
+        _config = config;
+        RestartCommand = new RelayCommand(() =>
+        {
+            Program.RestartRequested = true;
+            System.Windows.Application.Current.Shutdown();
+        });
         ConfigPath = config.Path;
         IsConfigReadOnly = config.IsReadOnly;
         OpenConfigFolderCommand = new RelayCommand(() => OpenFolder(Path.GetDirectoryName(ConfigPath)!));
@@ -46,7 +55,7 @@ public sealed class GeneralSettingsViewModel : ObservableObject
             catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
             {
                 _log.Warning(ex, "Modification de la clé Run impossible");
-                StartupError = "Impossible de modifier le démarrage automatique : " + ex.Message;
+                StartupError = L.T("Impossible de modifier le démarrage automatique : ") + ex.Message;
                 Set(ref _startWithWindows, StartupRegistration.IsEnabled());
             }
             Raise(nameof(StartupPointsElsewhere));
@@ -66,6 +75,26 @@ public sealed class GeneralSettingsViewModel : ObservableObject
     }
 
     public bool HasStartupError => StartupError is not null;
+
+    public IReadOnlyList<Choice> LanguageChoices { get; } = new[] { new Choice("fr", "Français"), new Choice("en", "English") };
+
+    /// <summary>Appliquée au prochain démarrage (le XAML est traduit à son chargement).</summary>
+    public Choice? Language
+    {
+        get => LanguageChoices.FirstOrDefault(c => c.Value == (_config.Current.Language == "en" ? "en" : "fr"));
+        set
+        {
+            if (value is null || value.Value == _config.Current.Language) return;
+            _config.Update(c => c.Language = value.Value);
+            Raise(nameof(Language));
+            Raise(nameof(LanguagePending));
+        }
+    }
+
+    /// <summary>La langue choisie n'est pas celle de l'interface affichée : redémarrage nécessaire.</summary>
+    public bool LanguagePending => (_config.Current.Language == "en" ? "en" : "fr") != L.Language;
+
+    public ICommand RestartCommand { get; }
 
     public ICommand OpenConfigFolderCommand { get; }
 

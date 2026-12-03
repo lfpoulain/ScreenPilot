@@ -93,14 +93,27 @@ public sealed class ConfigTests : IDisposable
         Assert.Equal("profile Jour", config.Hotkeys["Ctrl+Alt+Up"]);
         Assert.Equal("brightness -step", config.Hotkeys["Ctrl+Alt+Down"]);
         Assert.Equal("brightness +fineStep", config.Hotkeys["Ctrl+Alt+Shift+Up"]);
-        Assert.Equal(4, config.Hotkeys.Count);
+        Assert.Equal("profiles", config.Hotkeys["Ctrl+Alt+P"]); // migration 2 → 3
+        Assert.Equal(5, config.Hotkeys.Count);
+    }
+
+    [Fact]
+    public void Migration_to_v3_keeps_an_existing_ctrl_alt_p()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(ConfigPath, """{ "schemaVersion": 2, "hotkeys": { "ctrl+alt+p": "profile Jour" } }""");
+
+        var config = new ConfigStore(ConfigPath, Log).Load();
+
+        Assert.Equal("profile Jour", config.Hotkeys["Ctrl+Alt+P"]);
+        Assert.Single(config.Hotkeys);
     }
 
     [Fact]
     public void Hotkeys_removed_by_the_user_stay_removed()
     {
         var store = new ConfigStore(ConfigPath, Log);
-        Assert.Equal(4, store.Load().Hotkeys.Count);
+        Assert.Equal(5, store.Load().Hotkeys.Count);
 
         store.Update(c => c.Hotkeys.Clear());
 

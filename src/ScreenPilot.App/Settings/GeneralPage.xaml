@@ -40,6 +40,24 @@
 
             <ui:CardControl Margin="0,4,0,4">
                 <ui:CardControl.Icon>
+                    <ui:SymbolIcon Symbol="LocalLanguage24" />
+                </ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <ui:TextBlock FontTypography="BodyStrong" Text="Langue" />
+                        <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Appliquée au prochain démarrage." />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <StackPanel Orientation="Horizontal">
+                    <ui:Button Margin="0,0,8,0" Appearance="Primary" Content="Redémarrer" Command="{Binding RestartCommand}"
+                               Visibility="{Binding LanguagePending, Converter={StaticResource BoolToVisibility}}" />
+                    <ComboBox MinWidth="140" ItemsSource="{Binding LanguageChoices}" SelectedItem="{Binding Language}" DisplayMemberPath="Label"
+                              AutomationProperties.Name="Langue" />
+                </StackPanel>
+            </ui:CardControl>
+
+            <ui:CardControl Margin="0,4,0,4">
+                <ui:CardControl.Icon>
                     <ui:SymbolIcon Symbol="DocumentSettings20" />
                 </ui:CardControl.Icon>
                 <ui:CardControl.Header>

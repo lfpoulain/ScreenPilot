@@ -1,4 +1,5 @@
-﻿using System.Collections.ObjectModel;
+﻿using ScreenPilot.Core;
+using System.Collections.ObjectModel;
 using System.Windows.Input;
 using ScreenPilot.App.Infrastructure;
 using ScreenPilot.Core.Commands;
@@ -89,19 +90,19 @@ public sealed class MonitorCardViewModel : ObservableObject
     public bool CanReturn => _entry.IsDetached && _entry.ReturnInput is not null;
 
     public string ReturnLabel => _entry.ReturnInput is { } input
-        ? $"Revenir sur {DisplayNames.InputLabel(_config(), _entry.Key, input)}"
-        : "Revenir";
+        ? L.F("Revenir sur {0}", DisplayNames.InputLabel(_config(), _entry.Key, input))
+        : L.T("Revenir");
 
     public ICommand ReturnCommand { get; }
 
     public string? StatusText => _status switch
     {
         MonitorStatus.OnOtherSource when _entry.ReturnFailed =>
-            "Retour impossible depuis ce PC : l'écran n'écoute plus sur l'entrée qu'il a quittée. Revenez-y depuis son menu.",
-        MonitorStatus.OnOtherSource => "Sur une autre source.",
-        MonitorStatus.Unknown => "Détection…",
-        MonitorStatus.NoDdc => "Non pilotable : DDC/CI désactivé dans le menu de l'écran, ou bloqué par un adaptateur, un dock ou un hub.",
-        MonitorStatus.NoResponse => "Sans réponse. Rafraîchir les écrans depuis le menu pour réessayer.",
+            L.T("Retour impossible depuis ce PC : l'écran n'écoute plus sur l'entrée qu'il a quittée. Revenez-y depuis son menu."),
+        MonitorStatus.OnOtherSource => L.T("Sur une autre source."),
+        MonitorStatus.Unknown => L.T("Détection…"),
+        MonitorStatus.NoDdc => L.T("Non pilotable : DDC/CI désactivé dans le menu de l'écran, ou bloqué par un adaptateur, un dock ou un hub."),
+        MonitorStatus.NoResponse => L.T("Sans réponse. Rafraîchir les écrans depuis le menu pour réessayer."),
         _ => null,
     };
 

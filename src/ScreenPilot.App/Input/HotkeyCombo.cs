@@ -1,4 +1,4 @@
-using System.Windows.Input;
+﻿using System.Windows.Input;
 
 namespace ScreenPilot.App.Input;
 
@@ -21,10 +21,17 @@ public readonly record struct HotkeyCombo(ModifierKeys Modifiers, Key Key)
 
     public int VirtualKey => KeyInterop.VirtualKeyFromKey(Key);
 
-    /// <summary>Sans modificateur, seules F13 à F24 sont acceptées (sinon la touche serait volée à toutes les applis).</summary>
+    /// <summary>
+    /// Sans modificateur, seules les touches de fonction F1 à F24 sont acceptées : une lettre seule serait
+    /// volée à toutes les applications. Windows refuse F12 seule (réservée au débogueur).
+    /// </summary>
     public bool IsValid =>
         Key != Key.None && !IsModifierKey(Key)
-        && (Modifiers != ModifierKeys.None || Key is >= Key.F13 and <= Key.F24);
+        && (Modifiers != ModifierKeys.None || IsFunctionKey(Key));
+
+    public bool IsBareFunctionKey => Modifiers == ModifierKeys.None && IsFunctionKey(Key);
+
+    public static bool IsFunctionKey(Key key) => key is >= Key.F1 and <= Key.F24;
 
     public override string ToString()
     {

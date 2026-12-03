@@ -1,14 +1,21 @@
 ﻿using ScreenPilot.App.Cli;
+using ScreenPilot.App.Infrastructure;
+using ScreenPilot.Core;
+using ScreenPilot.Core.Config;
 using Serilog;
 
 namespace ScreenPilot.App;
 
 /// <param name="FakeMonitors">Écrans simulés, pour lancer l'UI sans matériel.</param>
 /// <param name="RenderTarget">Debug uniquement : flyout, settings ou general, rendu dans <paramref name="RenderPath"/> puis fin.</param>
-internal sealed record AppOptions(bool FakeMonitors, string? RenderTarget, string? RenderPath, string? RenderTheme);
+/// <param name="Language">Debug uniquement : force la langue (fr, en) pour les rendus.</param>
+internal sealed record AppOptions(bool FakeMonitors, string? RenderTarget, string? RenderPath, string? RenderTheme, string? Language = null);
 
 internal static class Program
 {
+    /// <summary>Demandé par les réglages (changement de langue) : relance après la sortie propre de l'app.</summary>
+    public static bool RestartRequested { get; set; }
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -40,17 +47,29 @@ internal static class Program
     private static int RunApp(AppOptions options)
     {
         var name = options.FakeMonitors ? "ScreenPilot.Fake" : "ScreenPilot";
-        using var instance = options.RenderTarget is null ? SingleInstance.TryAcquire(name) : null;
-        if (instance is null && options.RenderTarget is null)
+        int exit;
+        using (var instance = options.RenderTarget is null ? SingleInstance.TryAcquire(name) : null)
         {
-            Log.Information("Une instance tourne déjà : demande d'ouverture du flyout envoyée");
-            return 0;
+            if (instance is null && options.RenderTarget is null)
+            {
+                Log.Information("Une instance tourne déjà : demande d'ouverture du flyout envoyée");
+                return 0;
+            }
+
+            // Langue fixée avant toute fenêtre : le XAML est traduit à son chargement.
+            L.SetLanguage(options.Language ?? new ConfigStore(AppPaths.ConfigPath, Log.Logger).Load().Language);
+            XamlLocalizer.Install();
+
+            Log.Information("Démarrage de l'app (écrans simulés : {Fake}, langue : {Language})", options.FakeMonitors, L.Language);
+            var app = new App(options, instance);
+            app.InitializeComponent();
+            exit = app.Run();
         }
 
-        Log.Information("Démarrage de l'app (écrans simulés : {Fake})", options.FakeMonitors);
-        var app = new App(options, instance);
-        app.InitializeComponent();
-        return app.Run();
+        // Instance unique libérée : la nouvelle peut démarrer.
+        if (RestartRequested && Environment.ProcessPath is { } path)
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = false });
+        return exit;
     }
 
     /// <summary>Sans argument, ou seulement des options d'app : mode zone de notification. Sinon : CLI.</summary>
@@ -60,6 +79,7 @@ internal static class Program
         string? renderTarget = null;
         string? renderPath = null;
         string? theme = null;
+        string? language = null;
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i].ToLowerInvariant())
@@ -68,12 +88,15 @@ internal static class Program
                     fake = true;
                     break;
 #if DEBUG
-                case "--render-flyout" or "--render-settings" or "--render-general" or "--render-brightness" or "--render-shortcuts" or "--render-profiles" when i + 1 < args.Length:
+                case "--render-flyout" or "--render-settings" or "--render-general" or "--render-brightness" or "--render-shortcuts" or "--render-profiles" or "--render-advanced" when i + 1 < args.Length:
                     renderTarget = args[i][9..];
                     renderPath = args[++i];
                     break;
                 case "--theme" when i + 1 < args.Length:
                     theme = args[++i];
+                    break;
+                case "--lang" when i + 1 < args.Length:
+                    language = args[++i];
                     break;
 #endif
                 default:
@@ -82,7 +105,7 @@ internal static class Program
             }
         }
 
-        options = new AppOptions(fake, renderTarget, renderPath, theme);
+        options = new AppOptions(fake, renderTarget, renderPath, theme, language);
         return true;
     }
 }

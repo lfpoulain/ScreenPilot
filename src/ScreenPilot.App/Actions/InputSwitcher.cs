@@ -1,3 +1,4 @@
+﻿using ScreenPilot.Core;
 using System.Windows.Threading;
 using ScreenPilot.App.Infrastructure;
 using ScreenPilot.App.Osd;
@@ -25,6 +26,8 @@ internal sealed class InputSwitcher
     private readonly DispatcherTimer _tick;
     private RevertPromptWindow? _prompt;
     private DateTime _deadline;
+    private ProfilePickerWindow? _picker;
+    private string? _lastProfile;
 
     public InputSwitcher(CommandService commands, ProfileService profiles, ConfigStore config, OsdService osd, ILogger log)
     {
@@ -68,12 +71,12 @@ internal sealed class InputSwitcher
             if (showOsd)
             {
                 _osd.ShowMessage(SymbolRegular.Warning24, name,
-                    monitor.IsDetached ? "Retour impossible depuis ce PC : l'écran n'écoute plus sur l'entrée qu'il a quittée." : "Pas de réponse de l'écran.");
+                    monitor.IsDetached ? L.T("Retour impossible depuis ce PC : l'écran n'écoute plus sur l'entrée qu'il a quittée.") : L.T("Pas de réponse de l'écran."));
             }
             return false;
         }
 
-        if (showOsd) _osd.ShowMessage(SymbolRegular.Desktop24, name, $"Source : {label}");
+        if (showOsd) _osd.ShowMessage(SymbolRegular.Desktop24, name, L.F("Source : {0}", label));
 
         var seconds = config.Find(monitor.Key.ToString())?.AutoRevertSeconds;
         if (seconds is > 0 && previous is { } p && p != input && !monitor.IsDetached)
@@ -87,14 +90,61 @@ internal sealed class InputSwitcher
     public async Task<ProfileResult> ApplyProfileAsync(string name)
     {
         var result = await _profiles.ApplyAsync(name, (m, input) => SwitchAsync(m, input, showOsd: false));
+        if (result.Found) _lastProfile = result.Profile;
         if (!result.Found)
-            _osd.ShowMessage(SymbolRegular.Warning24, $"Profil « {name} » introuvable");
+            _osd.ShowMessage(SymbolRegular.Warning24, L.F("Profil « {0} » introuvable", name));
         else if (result.AllApplied)
-            _osd.ShowMessage(SymbolRegular.Layer24, $"Profil « {result.Profile} »", "Appliqué");
+            _osd.ShowMessage(SymbolRegular.Layer24, L.F("Profil « {0} »", result.Profile), L.T("Appliqué"));
         else
-            _osd.ShowMessage(SymbolRegular.Layer24, $"Profil « {result.Profile} »",
-                $"{result.AppliedCount}/{result.Steps.Count} écran(s) : " + string.Join(" · ", result.Steps.Where(s => !s.Applied).Select(s => $"{s.MonitorName} {s.Detail}")));
+            _osd.ShowMessage(SymbolRegular.Layer24, L.F("Profil « {0} »", result.Profile),
+                L.F("{0}/{1} écran(s) : ", result.AppliedCount, result.Steps.Count) + string.Join(" · ", result.Steps.Where(s => !s.Applied).Select(s => $"{s.MonitorName} {s.Detail}")));
         return result;
+    }
+
+    /// <summary>
+    /// Raccourci du sélecteur : ouvre la liste des profils (le suivant du dernier appliqué est présélectionné) ;
+    /// déjà ouverte, passe au profil suivant.
+    /// </summary>
+    public void ShowProfilePicker()
+    {
+        if (_picker is { IsOpen: true })
+        {
+            _picker.SelectNext();
+            return;
+        }
+
+        var config = _config.Current;
+        var names = config.Profiles.Keys.OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList();
+        if (names.Count == 0)
+        {
+            _osd.ShowMessage(SymbolRegular.Layer24, L.T("Aucun profil"), L.T("Créez-en dans Réglages > Profils."));
+            return;
+        }
+
+        var items = names.Select((n, i) => new ProfilePickerItem(i + 1, n, Summarize(config, n))).ToList();
+        var last = _lastProfile is null ? -1 : names.FindIndex(n => string.Equals(n, _lastProfile, StringComparison.OrdinalIgnoreCase));
+        _picker = new ProfilePickerWindow(items, (last + 1) % names.Count, name => _ = ApplyProfileAsync(name));
+        _picker.Closed += (_, _) => _picker = null;
+        _picker.ShowOnCursorMonitor();
+    }
+
+    /// <summary>« Asus Droite : Mac, 60 % · Principal Centre : 100 % ».</summary>
+    private string Summarize(AppConfig config, string profile)
+    {
+        var parts = new List<string>();
+        foreach (var (key, target) in config.Profiles[profile])
+        {
+            var monitor = _commands.Registry.Resolve(key, m => config.Find(m.Key.ToString())?.Name);
+            var name = monitor is null ? config.Find(key)?.Name ?? key : DisplayNames.MonitorName(config, monitor);
+            var details = new List<string>();
+            if (target.Input is { Length: > 0 } input)
+                details.Add(monitor is not null && DisplayNames.TryResolveInput(config, monitor.Key, input, out var code)
+                    ? DisplayNames.InputLabel(config, monitor.Key, code)
+                    : input);
+            if (target.Brightness is { } b) details.Add($"{b} %");
+            if (details.Count > 0) parts.Add($"{name} : {string.Join(", ", details)}");
+        }
+        return parts.Count == 0 ? L.T("Ne change rien") : string.Join(" · ", parts);
     }
 
     private void AddRevert(PendingRevert revert, int seconds)
@@ -132,7 +182,7 @@ internal sealed class InputSwitcher
 
     private void UpdatePrompt() =>
         _prompt?.Update(
-            _pending.Select(p => $"{p.Name} : {p.NewLabel} (était {p.PreviousLabel})"),
+            _pending.Select(p => L.F("{0} : {1} (était {2})", p.Name, p.NewLabel, p.PreviousLabel)),
             (int)Math.Ceiling(Math.Max(0, (_deadline - DateTime.UtcNow).TotalSeconds)));
 
     private void Keep()
@@ -150,7 +200,7 @@ internal sealed class InputSwitcher
             var entry = _commands.Registry.FindByKey(p.Key);
             if (entry is null)
             {
-                _osd.ShowMessage(SymbolRegular.Warning24, p.Name, "Retour impossible : écran introuvable.");
+                _osd.ShowMessage(SymbolRegular.Warning24, p.Name, L.T("Retour impossible : écran introuvable."));
                 continue;
             }
 
@@ -158,12 +208,12 @@ internal sealed class InputSwitcher
             try
             {
                 await _commands.SetInputAsync(entry, p.Previous);
-                _osd.ShowMessage(SymbolRegular.ArrowUndo24, p.Name, $"Retour sur {p.PreviousLabel}");
+                _osd.ShowMessage(SymbolRegular.ArrowUndo24, p.Name, L.F("Retour sur {0}", p.PreviousLabel));
             }
             catch (Exception ex) when (ex is DdcException or ObjectDisposedException)
             {
                 _log.Warning("Retour de {Monitor} impossible : {Error}", p.Name, ex.Message);
-                _osd.ShowMessage(SymbolRegular.Warning24, p.Name, "Retour impossible depuis ce PC : l'écran n'écoute plus sur l'entrée qu'il a quittée.");
+                _osd.ShowMessage(SymbolRegular.Warning24, p.Name, L.T("Retour impossible depuis ce PC : l'écran n'écoute plus sur l'entrée qu'il a quittée."));
             }
         }
     }

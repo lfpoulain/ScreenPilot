@@ -1,4 +1,4 @@
-using System.Text.Json.Nodes;
+﻿using System.Text.Json.Nodes;
 
 namespace ScreenPilot.Core.Config;
 
@@ -22,8 +22,20 @@ public static class Migrations
                 root["hotkeys"] = hotkeys;
             }
             var used = hotkeys.Select(kv => kv.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            foreach (var (combo, command) in AppConfig.DefaultHotkeys)
+            foreach (var (combo, command) in AppConfig.DefaultHotkeys.Where(kv => kv.Value.StartsWith("brightness", StringComparison.Ordinal)))
                 if (!used.Contains(combo)) hotkeys[combo] = command;
+        },
+
+        // 2 → 3 : sélecteur de profils sur Ctrl+Alt+P, si la combinaison est libre.
+        [2] = root =>
+        {
+            if (root["hotkeys"] is not JsonObject hotkeys)
+            {
+                hotkeys = new JsonObject();
+                root["hotkeys"] = hotkeys;
+            }
+            if (!hotkeys.Any(kv => string.Equals(kv.Key, "Ctrl+Alt+P", StringComparison.OrdinalIgnoreCase)))
+                hotkeys["Ctrl+Alt+P"] = "profiles";
         },
     };
 

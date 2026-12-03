@@ -140,6 +140,31 @@ public sealed class CommandService
         }
     }
 
+    /// <summary>Mode avancé : lecture d'un code VCP quelconque.</summary>
+    public Task<VcpValue> ReadVcpAsync(MonitorEntry monitor, byte code, CancellationToken ct = default) =>
+        monitor.Queue.GetVcpAsync(code, ct);
+
+    /// <summary>
+    /// Mode avancé : écriture d'un code VCP quelconque. Source et luminosité passent par leurs chemins habituels
+    /// (état, retour possible) ; pour les autres codes, l'écran fait foi.
+    /// </summary>
+    public async Task WriteVcpAsync(MonitorEntry monitor, byte code, uint value, CancellationToken ct = default)
+    {
+        switch (code)
+        {
+            case VcpCodes.InputSource when value <= 0xFF:
+                await SetInputAsync(monitor, (byte)value, ct).ConfigureAwait(false);
+                return;
+            case VcpCodes.Brightness:
+                await SetBrightnessAsync(monitor, (int)Math.Min(value, int.MaxValue), relative: false, ct).ConfigureAwait(false);
+                return;
+            default:
+                _log.Information("{Monitor} : écriture avancée 0x{Code:X2} = {Value}", monitor.Name, code, value);
+                await monitor.Queue.SetVcpAsync(code, value, ct).ConfigureAwait(false);
+                return;
+        }
+    }
+
     /// <summary>Luminosité absolue ou relative (« +10 »), bornée à [0, max annoncé].</summary>
     public async Task<MonitorState> SetBrightnessAsync(MonitorEntry monitor, int value, bool relative, CancellationToken ct = default)
     {

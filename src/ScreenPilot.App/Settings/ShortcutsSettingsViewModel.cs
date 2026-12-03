@@ -1,4 +1,5 @@
-﻿using System.Collections.ObjectModel;
+﻿using ScreenPilot.Core;
+using System.Collections.ObjectModel;
 using System.Windows.Input;
 using ScreenPilot.App.Infrastructure;
 using ScreenPilot.App.Input;
@@ -17,6 +18,7 @@ public sealed class ShortcutsSettingsViewModel : ObservableObject
 {
     public const string InputKind = "input";
     public const string ProfileKind = "profile";
+    public const string PickerKind = "profiles";
 
     private readonly ConfigStore _config;
     private readonly MonitorRegistry _registry;
@@ -37,12 +39,13 @@ public sealed class ShortcutsSettingsViewModel : ObservableObject
 
     public IReadOnlyList<Choice> ActionChoices { get; } = new[]
     {
-        new Choice("+step", "Luminosité +"),
-        new Choice("-step", "Luminosité −"),
-        new Choice("+fineStep", "Luminosité + fin"),
-        new Choice("-fineStep", "Luminosité − fin"),
-        new Choice(InputKind, "Source"),
-        new Choice(ProfileKind, "Profil"),
+        new Choice("+step", L.T("Luminosité +")),
+        new Choice("-step", L.T("Luminosité −")),
+        new Choice("+fineStep", L.T("Luminosité + fin")),
+        new Choice("-fineStep", L.T("Luminosité − fin")),
+        new Choice(InputKind, L.T("Source")),
+        new Choice(PickerKind, L.T("Sélecteur de profils")),
+        new Choice(ProfileKind, L.T("Profil précis")),
     };
 
     /// <summary>Écrans connectés, plus « Cible par défaut » (valeur vide) pour la luminosité.</summary>
@@ -61,7 +64,7 @@ public sealed class ShortcutsSettingsViewModel : ObservableObject
     public void Reload()
     {
         var config = _config.Current;
-        var monitors = new List<Choice> { new("", "Cible par défaut") };
+        var monitors = new List<Choice> { new("", L.T("Cible par défaut")) };
         monitors.AddRange(_registry.Monitors.Where(m => !m.IsDetached).Select(m => new Choice(m.Key.ToString(), DisplayNames.MonitorName(config, m))));
         MonitorChoices = monitors;
         ProfileChoices = config.Profiles.Keys.OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).Select(n => new Choice(n, n)).ToList();
@@ -80,7 +83,7 @@ public sealed class ShortcutsSettingsViewModel : ObservableObject
     /// </summary>
     public void OnConfigChanged(AppConfig config)
     {
-        var known = ProfileChoices.Where(c => !c.Label.EndsWith("(profil inexistant)")).Select(c => c.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var known = ProfileChoices.Where(c => !c.Label.EndsWith(L.T("(profil inexistant)"))).Select(c => c.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (!known.SetEquals(config.Profiles.Keys)) Reload();
     }
 
@@ -112,7 +115,7 @@ public sealed class ShortcutsSettingsViewModel : ObservableObject
         var key = monitor?.Key.ToString() ?? text;
         var existing = MonitorChoices.FirstOrDefault(c => c.Value.Equals(key, StringComparison.OrdinalIgnoreCase));
         if (existing is not null) return existing;
-        var added = new Choice(key, $"{key} (non connecté)");
+        var added = new Choice(key, L.F("{0} (non connecté)", key));
         MonitorChoices = MonitorChoices.Append(added).ToList();
         Raise(nameof(MonitorChoices));
         return added;
@@ -122,7 +125,7 @@ public sealed class ShortcutsSettingsViewModel : ObservableObject
     {
         var existing = ProfileChoices.FirstOrDefault(c => c.Value.Equals(name, StringComparison.OrdinalIgnoreCase));
         if (existing is not null) return existing;
-        var added = new Choice(name, $"{name} (profil inexistant)");
+        var added = new Choice(name, $"{name} {L.T("(profil inexistant)")}");
         ProfileChoices = ProfileChoices.Append(added).ToList();
         Raise(nameof(ProfileChoices));
         return added;
@@ -190,6 +193,9 @@ public sealed class ShortcutRowViewModel : ObservableObject
                 _action = owner.ActionChoices.First(c => c.Value == ShortcutsSettingsViewModel.ProfileKind);
                 _profile = owner.EnsureProfileChoice(p.Profile);
                 break;
+            case ProfilePickerAction:
+                _action = owner.ActionChoices.First(c => c.Value == ShortcutsSettingsViewModel.PickerKind);
+                break;
             default:
                 _otherCommand = command;
                 break;
@@ -220,6 +226,7 @@ public sealed class ShortcutRowViewModel : ObservableObject
     {
         ShortcutsSettingsViewModel.InputKind => ShortcutsSettingsViewModel.InputKind,
         ShortcutsSettingsViewModel.ProfileKind => ShortcutsSettingsViewModel.ProfileKind,
+        ShortcutsSettingsViewModel.PickerKind => ShortcutsSettingsViewModel.PickerKind,
         null => null,
         _ => "brightness",
     };
@@ -306,6 +313,8 @@ public sealed class ShortcutRowViewModel : ObservableObject
                     return string.IsNullOrEmpty(_monitor?.Value) || _input is null ? null : new InputAction(_monitor.Value, _input.Value).Format();
                 case ShortcutsSettingsViewModel.ProfileKind:
                     return _profile is null ? null : new ProfileAction(_profile.Value).Format();
+                case ShortcutsSettingsViewModel.PickerKind:
+                    return new ProfilePickerAction().Format();
                 case "brightness":
                     var monitor = string.IsNullOrEmpty(_monitor?.Value) ? null : _monitor!.Value;
                     return HotkeyCommandParser.Parse($"brightness {_action!.Value}") is BrightnessAction b ? (b with { Monitor = monitor }).Format() : null;
@@ -330,24 +339,26 @@ public sealed class ShortcutRowViewModel : ObservableObject
     {
         get
         {
-            if (!HasCombo) return "Cliquez dans le champ puis appuyez sur la combinaison";
+            if (!HasCombo) return L.T("Cliquez dans le champ puis appuyez sur la combinaison");
             if (Command is null)
             {
                 return Kind switch
                 {
-                    ShortcutsSettingsViewModel.InputKind => "Choisissez l'écran et la source",
-                    ShortcutsSettingsViewModel.ProfileKind => "Choisissez un profil (créez-en dans la page Profils)",
-                    _ => "Action incomplète",
+                    ShortcutsSettingsViewModel.InputKind => L.T("Choisissez l'écran et la source"),
+                    ShortcutsSettingsViewModel.ProfileKind => L.T("Choisissez un profil (créez-en dans la page Profils)"),
+                    _ => L.T("Action incomplète"),
                 };
             }
+            var bare = HotkeyCombo.TryParse(_combo, out var parsed) && parsed.IsBareFunctionKey;
             return _status switch
             {
-                HotkeyStatus.Active => "Actif",
-                HotkeyStatus.AlreadyUsed => "Déjà utilisé par une autre application",
-                HotkeyStatus.Duplicate => "En double",
-                HotkeyStatus.InvalidCommand => "Commande invalide",
-                HotkeyStatus.InvalidCombo => "Combinaison refusée par Windows",
-                HotkeyStatus.Suspended => "En pause pendant la saisie",
+                HotkeyStatus.Active when bare => L.T("Actif · touche réservée à ScreenPilot dans toutes les applications"),
+                HotkeyStatus.Active => L.T("Actif"),
+                HotkeyStatus.AlreadyUsed => L.T("Déjà utilisé par une autre application"),
+                HotkeyStatus.Duplicate => L.T("En double"),
+                HotkeyStatus.InvalidCommand => L.T("Commande invalide"),
+                HotkeyStatus.InvalidCombo => L.T("Combinaison refusée par Windows"),
+                HotkeyStatus.Suspended => L.T("En pause pendant la saisie"),
                 _ => "",
             };
         }

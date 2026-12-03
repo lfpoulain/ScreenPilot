@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using ScreenPilot.Core.Config;
 using ScreenPilot.Core.Ddc;
 using ScreenPilot.Core.Monitors;
@@ -22,6 +22,9 @@ public sealed record ProfileResult(string Profile, bool Found, IReadOnlyList<Pro
 /// </summary>
 public sealed class ProfileService
 {
+    /// <summary>Détail d'une étape sans réponse DDC (repéré par la CLI pour son code de sortie).</summary>
+    public static string NoDdcResponse => L.T("pas de réponse DDC");
+
     private readonly CommandService _commands;
     private readonly Func<AppConfig> _config;
     private readonly ILogger _log;
@@ -75,34 +78,34 @@ public sealed class ProfileService
     {
         var monitor = _commands.Registry.Resolve(key, m => config.Find(m.Key.ToString())?.Name);
         if (monitor is null || monitor.IsDetached)
-            return new ProfileStepResult(key, key, false, "écran non connecté");
+            return new ProfileStepResult(key, key, false, L.T("écran non connecté"));
 
         var name = DisplayNames.MonitorName(config, monitor);
         var details = new List<string>();
         try
         {
             if (await _commands.Registry.EnsureDetectedAsync(monitor, ct).ConfigureAwait(false) == MonitorStatus.NoDdc)
-                return new ProfileStepResult(key, name, false, "non pilotable en DDC/CI");
+                return new ProfileStepResult(key, name, false, L.T("non pilotable en DDC/CI"));
 
             if (target.Brightness is { } b)
             {
                 var state = await _commands.SetBrightnessAsync(monitor, b, relative: false, ct).ConfigureAwait(false);
-                details.Add($"luminosité {state.Brightness}");
+                details.Add(L.F("luminosité {0}", state.Brightness));
             }
 
             if (target.Input is { Length: > 0 } inputText)
             {
                 if (!DisplayNames.TryResolveInput(config, monitor.Key, inputText, out var input))
-                    return new ProfileStepResult(key, name, false, $"source « {inputText} » inconnue");
+                    return new ProfileStepResult(key, name, false, L.F("source « {0} » inconnue", inputText));
                 if (_commands.State.Get(monitor.Key).Input != input) await switchInput(monitor, input).ConfigureAwait(false);
                 details.Add(DisplayNames.InputLabel(config, monitor.Key, input));
             }
 
-            return new ProfileStepResult(key, name, true, details.Count == 0 ? "rien à changer" : string.Join(", ", details));
+            return new ProfileStepResult(key, name, true, details.Count == 0 ? L.T("rien à changer") : string.Join(", ", details));
         }
         catch (Exception ex) when (ex is DdcException or ObjectDisposedException)
         {
-            return new ProfileStepResult(key, name, false, "pas de réponse DDC");
+            return new ProfileStepResult(key, name, false, NoDdcResponse);
         }
     }
 }
