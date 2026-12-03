@@ -3,7 +3,7 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les
 versions suivent [SemVer](https://semver.org/lang/fr/).
 
-## [Non publié]
+## [1.0.2] – 2026-12-03
 
 ### Corrigé
 
@@ -61,5 +61,6 @@ Première version publique.
 - **Mises à jour automatiques** depuis les releases GitHub (Velopack, paquets
   différentiels), installeur sans droits administrateur et version portable.
 
+[1.0.2]: https://github.com/lfpoulain/ScreenPilot/releases/tag/v1.0.2
 [1.0.1]: https://github.com/lfpoulain/ScreenPilot/releases/tag/v1.0.1
 [1.0.0]: https://github.com/lfpoulain/ScreenPilot/releases/tag/v1.0.0
