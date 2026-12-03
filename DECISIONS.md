@@ -56,6 +56,13 @@ Une ligne par décision prise hors de la spec, la plus récente en bas.
 - Réglages : pages Écrans et Général. Bornes min/max de luminosité, raccourcis, profils, langue et API viendront avec leurs étapes. Pages fournies à la NavigationView par un `IServiceProvider` minimal, sans conteneur d'injection.
 - `SCREENPILOT_CONFIG` : chemin de config alternatif (tests, démos) ; `--render-settings` / `--render-general` (Debug) rendent les réglages dans un PNG.
 
+### Correctifs après test
+
+- Réglages qui ne défilaient pas : la NavigationView WPF-UI enveloppe déjà chaque page dans un `DynamicScrollViewer`. Le ScrollViewer de la page recevait une hauteur infinie, ne défilait jamais et captait pourtant la molette. Les pages n'ont plus de ScrollViewer propre ; la barre de défilement WPF-UI apparaît au survol.
+- Flyout qui débordait sous la barre des tâches (≈ 80 px) : pendant `SizeChanged`, la fenêtre Windows n'est pas encore redimensionnée (SizeToContent), et sa hauteur périmée servait au calcul. La position utilise désormais la taille WPF convertie en pixels.
+- Flyout : écran cible mémorisé à l'ouverture (il ne suit plus le curseur tant qu'il est ouvert), fenêtre cachée posée sur cet écran avant affichage, recalage sur `DpiChanged`, hauteur plafonnée à la zone de travail avec défilement de la liste au-delà. La molette au-dessus d'une carte reste réservée à la luminosité (spec) : on défile avec la barre ou entre les cartes.
+- Largeur du flyout fixée à 460 DIP, celle qu'imposait déjà le style WPF-UI (largeur minimale) malgré les 380 demandés.
+
 ## Matériel constaté sur le poste de dev
 
 - ASUS PA27A : clé `AUS-2760-<série>` (code produit 2760, pas 27A1), sources `0F 10 11 12 13`, source courante `0x0F` (max annoncé 0x14), luminosité 50/100. Lectures et écritures OK.

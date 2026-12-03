@@ -1,4 +1,4 @@
-<Page
+﻿<Page
     x:Class="ScreenPilot.App.Settings.MonitorsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -14,7 +14,7 @@
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
     </Page.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly">
+    <!-- Défilement assuré par le DynamicScrollViewer de la NavigationView : pas de ScrollViewer ici, il capterait la molette. -->
         <StackPanel Margin="32,8,32,32" MaxWidth="900">
             <ui:TextBlock Margin="0,0,0,4" FontTypography="Title" Text="Écrans" />
             <ui:TextBlock Margin="0,0,0,20" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
@@ -133,10 +133,11 @@
                                         <ui:ProgressRing Margin="12,0,0,0" Width="18" Height="18" IsIndeterminate="True"
                                                          Visibility="{Binding IsReadingCaps, Converter={StaticResource BoolToVisibility}}" />
                                     </StackPanel>
-                                    <TextBox Margin="0,8,0,0" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12"
-                                             MaxHeight="140" VerticalScrollBarVisibility="Auto"
-                                             Text="{Binding Capabilities, Mode=OneWay}"
-                                             Visibility="{Binding HasCapabilities, Converter={StaticResource BoolToVisibility}}" />
+                                    <!-- ui:TextBox : sa zone de défilement rend la molette à la page quand elle est en butée. -->
+                                    <ui:TextBox Margin="0,8,0,0" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12"
+                                                ClearButtonEnabled="False" MaxHeight="140" VerticalScrollBarVisibility="Auto"
+                                                Text="{Binding Capabilities, Mode=OneWay}"
+                                                Visibility="{Binding HasCapabilities, Converter={StaticResource BoolToVisibility}}" />
                                 </StackPanel>
                             </StackPanel>
                         </ui:CardExpander>
@@ -144,5 +145,4 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
         </StackPanel>
-    </ScrollViewer>
 </Page>

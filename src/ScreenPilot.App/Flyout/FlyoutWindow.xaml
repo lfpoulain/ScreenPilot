@@ -9,7 +9,8 @@
     mc:Ignorable="d"
     d:DataContext="{d:DesignInstance Type=local:FlyoutViewModel}"
     Title="ScreenPilot"
-    Width="380"
+    Width="460"
+    MinWidth="460"
     SizeToContent="Height"
     ResizeMode="NoResize"
     ShowInTaskbar="False"
@@ -49,7 +50,8 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
+            <!-- Étoile : se comporte comme Auto tant que la fenêtre tient à l'écran ; au-delà de MaxHeight, la liste défile. -->
+            <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
@@ -89,7 +91,7 @@
         </Border>
 
         <!-- Cartes écran -->
-        <ScrollViewer Grid.Row="2" MaxHeight="560" VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly">
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly">
             <ItemsControl ItemsSource="{Binding Monitors}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type local:MonitorCardViewModel}">

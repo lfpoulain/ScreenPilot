@@ -1,4 +1,4 @@
-<Page
+﻿<Page
     x:Class="ScreenPilot.App.Settings.GeneralPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -14,7 +14,7 @@
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
     </Page.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <!-- Défilement assuré par le DynamicScrollViewer de la NavigationView : pas de ScrollViewer ici, il capterait la molette. -->
         <StackPanel Margin="32,8,32,32" MaxWidth="900">
             <ui:TextBlock Margin="0,0,0,20" FontTypography="Title" Text="Général" />
 
@@ -68,5 +68,4 @@
             <ui:TextBlock Margin="4,20,0,0" FontTypography="Caption" Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                           Text="{Binding Version, StringFormat=ScreenPilot {0}}" />
         </StackPanel>
-    </ScrollViewer>
 </Page>

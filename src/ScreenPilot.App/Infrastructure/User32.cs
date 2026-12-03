@@ -57,4 +57,17 @@ internal static class User32
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    /// <summary>DPI effectif d'un écran (shcore, Windows 8.1+).</summary>
+    [DllImport("shcore.dll")]
+    public static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
+
+    public static double ScaleForMonitor(IntPtr monitor) =>
+        GetDpiForMonitor(monitor, 0, out var dpiX, out _) == 0 && dpiX > 0 ? dpiX / 96.0 : 1.0;
+
+    public static bool TryGetMonitorInfo(IntPtr monitor, out MONITORINFO info)
+    {
+        info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        return GetMonitorInfo(monitor, ref info);
+    }
 }
