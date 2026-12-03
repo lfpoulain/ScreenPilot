@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
 using H.NotifyIcon;
@@ -13,11 +13,23 @@ internal sealed class TrayIconService : IDisposable
 {
     private readonly TaskbarIcon _icon;
 
-    public TrayIconService(Action toggleFlyout, Action openSettings, Action refresh, Action openLogs, Action quit)
+    public TrayIconService(Action toggleFlyout, Action openSettings, Action refresh, Action openLogs, Action quit,
+        Func<IReadOnlyList<string>> profileNames, Action<string> applyProfile)
     {
         var menu = new ContextMenu();
+        var profiles = new MenuItem { Header = "Profils", Icon = new SymbolIcon { Symbol = SymbolRegular.Layer24 } };
+        menu.Items.Add(profiles);
         menu.Items.Add(Item("Réglages…", SymbolRegular.Settings24, openSettings));
         menu.Items.Add(new Separator());
+
+        // Sous-menu reconstruit à chaque ouverture : les profils changent dans les réglages.
+        menu.Opened += (_, _) =>
+        {
+            profiles.Items.Clear();
+            var names = profileNames();
+            foreach (var name in names) profiles.Items.Add(Item(name, SymbolRegular.Layer24, () => applyProfile(name)));
+            if (names.Count == 0) profiles.Items.Add(new MenuItem { Header = "Aucun profil (Réglages > Profils)", IsEnabled = false });
+        };
         menu.Items.Add(Item("Rafraîchir les écrans", SymbolRegular.ArrowSync24, refresh));
         menu.Items.Add(Item("Ouvrir les logs", SymbolRegular.DocumentText24, openLogs));
         menu.Items.Add(new Separator());

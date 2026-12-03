@@ -22,7 +22,23 @@
         <Border.Effect>
             <DropShadowEffect BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.28" />
         </Border.Effect>
-        <StackPanel>
+        <Grid>
+        <!-- Message (source, profil) -->
+        <Grid x:Name="MessagePanel" Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <ui:SymbolIcon x:Name="MessageIcon" Symbol="Desktop24" FontSize="22" VerticalAlignment="Center" Margin="0,0,14,0" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <ui:TextBlock x:Name="MessageTitle" FontTypography="BodyStrong" TextTrimming="CharacterEllipsis" Text="Titre" />
+                <ui:TextBlock x:Name="MessageDetail" FontTypography="Caption" TextWrapping="Wrap"
+                              Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Détail" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Luminosité -->
+        <StackPanel x:Name="BrightnessPanel">
             <ui:TextBlock x:Name="NameText" FontTypography="Caption" TextTrimming="CharacterEllipsis"
                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Écran" />
             <Grid Margin="0,6,0,0">
@@ -48,5 +64,6 @@
                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
                           Text="Cet écran ne répond pas en DDC/CI." />
         </StackPanel>
+        </Grid>
     </Border>
 </Window>

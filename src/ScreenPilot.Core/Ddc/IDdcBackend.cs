@@ -1,4 +1,4 @@
-using ScreenPilot.Core.Monitors;
+﻿using ScreenPilot.Core.Monitors;
 
 namespace ScreenPilot.Core.Ddc;
 
@@ -18,6 +18,12 @@ public interface IDdcBackend : IDisposable
 
     /// <summary>Chaîne capabilities MCCS brute (1 à 3 s sur un vrai écran).</summary>
     string GetCapabilities(PhysicalMonitor monitor);
+
+    /// <summary>Protège ce handle : les énumérations suivantes ne le détruisent pas (écran détaché).</summary>
+    void Retain(PhysicalMonitor monitor);
+
+    /// <summary>Fin de protection : le handle est détruit.</summary>
+    void Release(PhysicalMonitor monitor);
 }
 
 /// <param name="Handle">Handle physique dxva2, valide jusqu'à la prochaine énumération.</param>

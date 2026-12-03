@@ -1,4 +1,4 @@
-using ScreenPilot.Core.Commands;
+﻿using ScreenPilot.Core.Commands;
 using ScreenPilot.Core.Ddc;
 using Serilog;
 
@@ -17,7 +17,7 @@ public sealed class MonitorEntry
         Queue = queue;
     }
 
-    public int Index { get; }
+    public int Index { get; internal set; }
     public MonitorKey Key { get; }
     public PhysicalMonitor Physical { get; }
 
@@ -29,7 +29,19 @@ public sealed class MonitorEntry
 
     internal Task<MonitorStatus>? Detection;
 
-    public override string ToString() => $"{Index} {Name} ({Key})";
+    /// <summary>
+    /// Écran disparu de l'énumération juste après un changement de source fait d'ici (perte du hotplug) :
+    /// son handle et sa file sont gardés pour pouvoir le ramener tant qu'il répond encore.
+    /// </summary>
+    public bool IsDetached { get; internal set; }
+
+    /// <summary>Source sur laquelle ramener un écran détaché (celle de ce PC avant le changement).</summary>
+    public byte? ReturnInput { get; internal set; }
+
+    /// <summary>Le retour a échoué : l'écran n'écoute plus le DDC sur l'entrée qu'il a quittée.</summary>
+    public bool ReturnFailed { get; internal set; }
+
+    public override string ToString() => $"{Index} {Name} ({Key}){(IsDetached ? " [détaché]" : "")}";
 }
 
 /// <summary>
@@ -44,7 +56,12 @@ public sealed class MonitorRegistry : IDisposable
     private readonly ILogger _log;
     private readonly DdcTiming? _timing;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
+    private readonly object _switchLock = new();
+    private readonly Dictionary<MonitorKey, (DateTime At, byte? Previous)> _recentSwitches = new();
     private IReadOnlyList<MonitorEntry> _monitors = Array.Empty<MonitorEntry>();
+
+    /// <summary>Un écran qui disparaît moins de ce délai après un changement de source est gardé détaché.</summary>
+    public TimeSpan DetachWindow { get; set; } = TimeSpan.FromSeconds(90);
 
     public MonitorRegistry(IDdcBackend backend, CapabilitiesCache cache, StateStore state, ILogger log, DdcTiming? timing = null)
     {
@@ -62,17 +79,44 @@ public sealed class MonitorRegistry : IDisposable
         await _refreshLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            foreach (var old in _monitors) old.Queue.Dispose();
+            // Candidats au détachement : écrans déjà détachés, ou dont on vient de changer la source.
+            // Leur handle est protégé avant que l'énumération ne détruise les autres.
+            var keep = _monitors.Where(m => m.IsDetached || RecentlySwitched(m.Key, out _)).ToList();
+            foreach (var m in keep) _backend.Retain(m.Physical);
+            foreach (var old in _monitors.Except(keep)) old.Queue.Dispose();
             _monitors = Array.Empty<MonitorEntry>();
 
             var physicals = await Task.Run(_backend.Enumerate, ct).ConfigureAwait(false);
-            var entries = await Task.WhenAll(physicals.Select((p, i) => BuildEntryAsync(p, i, ct))).ConfigureAwait(false);
+            var entries = (await Task.WhenAll(physicals.Select((p, i) => BuildEntryAsync(p, i, ct))).ConfigureAwait(false)).ToList();
 
             foreach (var dup in entries.GroupBy(e => e.Key).Where(g => g.Count() > 1))
                 _log.Warning("Clé d'écran en double {Key} : {Count} écrans la partagent", dup.Key, dup.Count());
 
+            foreach (var old in keep)
+            {
+                if (entries.Any(e => e.Key == old.Key))
+                {
+                    // Toujours là (ou revenu) : l'ancien handle ne sert plus.
+                    old.Queue.Dispose();
+                    _backend.Release(old.Physical);
+                    continue;
+                }
+
+                if (!old.IsDetached)
+                {
+                    RecentlySwitched(old.Key, out var previous);
+                    old.IsDetached = true;
+                    old.ReturnInput = previous;
+                    old.ReturnFailed = false;
+                    _log.Information("{Monitor} a disparu après un changement de source : gardé détaché (retour vers 0x{Input:X2})", old.Name, previous);
+                }
+                old.Index = entries.Count;
+                entries.Add(old);
+                _state.Update(old.Key, s => s with { Status = MonitorStatus.OnOtherSource });
+            }
+
             _monitors = entries;
-            _log.Information("{Count} écran(s) : {Monitors}", entries.Length, string.Join(", ", entries.Select(e => e.ToString())));
+            _log.Information("{Count} écran(s) : {Monitors}", entries.Count, string.Join(", ", entries.Select(e => e.ToString())));
         }
         finally
         {
@@ -125,7 +169,43 @@ public sealed class MonitorRegistry : IDisposable
     }
 
     public Task EnsureAllDetectedAsync(CancellationToken ct = default) =>
-        Task.WhenAll(_monitors.Select(m => EnsureDetectedAsync(m, ct)));
+        Task.WhenAll(_monitors.Where(m => !m.IsDetached).Select(m => EnsureDetectedAsync(m, ct)));
+
+    public MonitorEntry? FindByKey(MonitorKey key) => _monitors.FirstOrDefault(m => m.Key == key);
+
+    /// <summary>Appelé après chaque changement de source réussi (voir <see cref="DetachWindow"/>).</summary>
+    public void NoteInputSwitch(MonitorEntry entry, byte? previous)
+    {
+        lock (_switchLock)
+        {
+            // Plusieurs bascules successives : on garde la source d'origine (celle de ce PC).
+            var origin = _recentSwitches.TryGetValue(entry.Key, out var existing) && DateTime.UtcNow - existing.At < DetachWindow
+                ? existing.Previous ?? previous
+                : previous;
+            _recentSwitches[entry.Key] = (DateTime.UtcNow, origin);
+        }
+    }
+
+    internal void NoteReturnResult(MonitorEntry entry, bool succeeded)
+    {
+        if (!entry.IsDetached) return;
+        entry.ReturnFailed = !succeeded;
+        _state.Update(entry.Key, s => s with { Status = MonitorStatus.OnOtherSource });
+    }
+
+    private bool RecentlySwitched(MonitorKey key, out byte? previous)
+    {
+        lock (_switchLock)
+        {
+            if (_recentSwitches.TryGetValue(key, out var s) && DateTime.UtcNow - s.At < DetachWindow)
+            {
+                previous = s.Previous;
+                return true;
+            }
+            previous = null;
+            return false;
+        }
+    }
 
     /// <summary>Chaîne capabilities brute, depuis le cache sauf si <paramref name="refresh"/>.</summary>
     public async Task<MonitorCapabilities> ReadCapabilitiesAsync(MonitorEntry entry, bool refresh, CancellationToken ct = default)
@@ -141,7 +221,11 @@ public sealed class MonitorRegistry : IDisposable
 
     public void Dispose()
     {
-        foreach (var m in _monitors) m.Queue.Dispose();
+        foreach (var m in _monitors)
+        {
+            m.Queue.Dispose();
+            if (m.IsDetached) _backend.Release(m.Physical);
+        }
         _monitors = Array.Empty<MonitorEntry>();
     }
 

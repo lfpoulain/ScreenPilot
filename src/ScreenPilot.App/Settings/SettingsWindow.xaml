@@ -44,6 +44,11 @@
                         <ui:SymbolIcon Symbol="BrightnessHigh24" />
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
+                <ui:NavigationViewItem Content="Profils" TargetPageType="{x:Type pages:ProfilesPage}">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="Layer24" />
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
                 <ui:NavigationViewItem Content="Raccourcis" TargetPageType="{x:Type pages:ShortcutsPage}">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="Keyboard24" />

@@ -11,8 +11,9 @@ using Serilog;
 namespace ScreenPilot.App.Cli;
 
 /// <summary>
-/// CLI : <c>screenpilot list | input | brightness | caps</c>.
-/// Étape 1 : pilote le DDC directement. Le relais par named pipe vers l'app lancée arrive à l'étape 5.
+/// CLI : <c>screenpilot list | input | brightness | caps | profile</c>.
+/// Si l'app tourne, la commande lui est transmise par named pipe (ses files DDC, son retour automatique, son OSD) ;
+/// sinon le CLI pilote le DDC lui-même.
 /// </summary>
 internal static class CliApp
 {
@@ -28,7 +29,26 @@ internal static class CliApp
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
+    /// <summary>Point d'entrée du processus : relais vers l'app si elle tourne, sinon exécution locale.</summary>
     public static async Task<int> RunAsync(string[] args, ILogger log)
+    {
+        if (CanForward(args) && await Ipc.CliPipeClient.TrySendAsync(args, log).ConfigureAwait(false) is { } response)
+        {
+            Console.Out.Write(response.Stdout);
+            Console.Error.Write(response.Stderr);
+            return response.ExitCode;
+        }
+        return await RunAsync(args, log, Console.Out, Console.Error, fake => new LocalCliHost(fake, log)).ConfigureAwait(false);
+    }
+
+    /// <summary>Aide, erreurs de syntaxe et écrans simulés restent locaux ; le reste peut aller à l'app.</summary>
+    private static bool CanForward(string[] args) =>
+        args.Length > 0
+        && !args.Any(a => a.Equals("--fake-monitors", StringComparison.OrdinalIgnoreCase)
+                          || a is "-h" or "-?" or "/?" or "--help" or "--version");
+
+    /// <summary>Exécution d'une commande sur un hôte donné (local, ou l'app côté serveur du pipe).</summary>
+    public static async Task<int> RunAsync(string[] args, ILogger log, TextWriter output, TextWriter error, Func<bool, ICliHost> hostFactory)
     {
         var json = new Option<bool>("--json") { Description = "Sortie JSON", Recursive = true };
         var fake = new Option<bool>("--fake-monitors") { Description = "Utiliser des écrans simulés (sans matériel)", Recursive = true };
@@ -39,14 +59,14 @@ internal static class CliApp
 
         // list
         var list = new Command("list", "Écrans, clé, source, luminosité, sources disponibles");
-        list.SetAction((pr, ct) => WithContext(pr, json, fake, log, ctx => ListAsync(ctx, ct)));
+        list.SetAction((pr, ct) => WithContext(pr, json, fake, output, error, hostFactory, ctx => ListAsync(ctx, ct)));
         root.Subcommands.Add(list);
 
         // input <écran> <source>
         var inputMonitor = MonitorArgument();
         var inputSource = new Argument<string>("source") { Description = "Nom MCCS (HDMI1, DP1…) ou code hexa (0x11, 11)" };
         var input = new Command("input", "Change la source d'entrée") { inputMonitor, inputSource };
-        input.SetAction((pr, ct) => WithContext(pr, json, fake, log,
+        input.SetAction((pr, ct) => WithContext(pr, json, fake, output, error, hostFactory,
             ctx => InputAsync(ctx, pr.GetValue(inputMonitor)!, pr.GetValue(inputSource)!, ct)));
         root.Subcommands.Add(input);
 
@@ -58,7 +78,7 @@ internal static class CliApp
             Arity = ArgumentArity.ZeroOrOne,
         };
         var brightness = new Command("brightness", "Lit ou règle la luminosité") { brightnessMonitor, brightnessValue };
-        brightness.SetAction((pr, ct) => WithContext(pr, json, fake, log,
+        brightness.SetAction((pr, ct) => WithContext(pr, json, fake, output, error, hostFactory,
             ctx => BrightnessAsync(ctx, pr.GetValue(brightnessMonitor)!, pr.GetValue(brightnessValue), ct)));
         root.Subcommands.Add(brightness);
 
@@ -66,15 +86,22 @@ internal static class CliApp
         var capsMonitor = MonitorArgument();
         var refresh = new Option<bool>("--refresh") { Description = "Relire l'écran au lieu du cache (1 à 3 s)" };
         var caps = new Command("caps", "Chaîne capabilities brute") { capsMonitor, refresh };
-        caps.SetAction((pr, ct) => WithContext(pr, json, fake, log,
+        caps.SetAction((pr, ct) => WithContext(pr, json, fake, output, error, hostFactory,
             ctx => CapsAsync(ctx, pr.GetValue(capsMonitor)!, pr.GetValue(refresh), ct)));
         root.Subcommands.Add(caps);
+
+        // profile <nom>
+        var profileName = new Argument<string[]>("nom") { Description = "Nom du profil (réglages > Profils)", Arity = ArgumentArity.OneOrMore };
+        var profile = new Command("profile", "Applique un profil") { profileName };
+        profile.SetAction((pr, ct) => WithContext(pr, json, fake, output, error, hostFactory,
+            ctx => ProfileAsync(ctx, string.Join(' ', pr.GetValue(profileName)!), ct)));
+        root.Subcommands.Add(profile);
 
         var parse = root.Parse(args);
         if (parse.Errors.Count > 0)
         {
-            foreach (var error in parse.Errors) Console.Error.WriteLine(error.Message);
-            Console.Error.WriteLine("Voir : screenpilot --help");
+            foreach (var e in parse.Errors) error.WriteLine(e.Message);
+            error.WriteLine("Voir : screenpilot --help");
             return ExitInvalidArgument;
         }
 
@@ -86,10 +113,12 @@ internal static class CliApp
         new("écran") { Description = "Nom, clé (AUS-27A1-…) ou index (0, 1…)" };
 
     private static async Task<int> WithContext(
-        ParseResult pr, Option<bool> json, Option<bool> fake, ILogger log, Func<CliContext, Task<int>> body)
+        ParseResult pr, Option<bool> json, Option<bool> fake, TextWriter output, TextWriter error,
+        Func<bool, ICliHost> hostFactory, Func<CliContext, Task<int>> body)
     {
-        await using var ctx = new CliContext(pr.GetValue(json), pr.GetValue(fake), log);
-        await ctx.Registry.RefreshAsync().ConfigureAwait(false);
+        await using var host = hostFactory(pr.GetValue(fake));
+        if (host.NeedsRefresh) await host.Registry.RefreshAsync().ConfigureAwait(false);
+        var ctx = new CliContext(pr.GetValue(json), host, output, error);
         return await body(ctx).ConfigureAwait(false);
     }
 
@@ -98,6 +127,7 @@ internal static class CliApp
         // Une file par écran : détection puis lecture en parallèle d'un écran à l'autre.
         var rows = (await Task.WhenAll(ctx.Registry.Monitors.Select(async m =>
         {
+            if (m.IsDetached) return MonitorReport.From(m, ctx.State.Get(m.Key), ctx.Config);
             var status = await ctx.Registry.EnsureDetectedAsync(m, ct).ConfigureAwait(false);
             var state = ctx.State.Get(m.Key);
             if (status == MonitorStatus.Ok)
@@ -122,7 +152,7 @@ internal static class CliApp
 
         if (rows.Count == 0)
         {
-            Console.WriteLine("Aucun écran trouvé.");
+            ctx.Out.WriteLine("Aucun écran trouvé.");
             return ExitOk;
         }
 
@@ -135,7 +165,7 @@ internal static class CliApp
             r.Brightness is { } b ? $"{b}/{r.BrightnessMax}" : "-",
             r.Inputs.Any(i => !i.Hidden) ? string.Join(", ", r.Inputs.Where(i => !i.Hidden).Select(i => i.Label)) : "-",
         }).ToList();
-        WriteTable(new[] { "#", "Nom", "Clé", "Source", "Luminosité", "Sources dispo" }, table);
+        WriteTable(ctx.Out, new[] { "#", "Nom", "Clé", "Source", "Luminosité", "Sources dispo" }, table);
         return ExitOk;
     }
 
@@ -144,16 +174,16 @@ internal static class CliApp
         if (ctx.Resolve(monitorQuery) is not { } monitor) return ExitMonitorNotFound;
         if (!DisplayNames.TryResolveInput(ctx.Config, monitor.Key, sourceText, out var source))
         {
-            Console.Error.WriteLine($"Source invalide : « {sourceText} ». Attendu un nom choisi dans les réglages, un nom MCCS (HDMI1, DP1…) ou un code hexa (0x11).");
+            ctx.Err.WriteLine($"Source invalide : « {sourceText} ». Attendu un nom choisi dans les réglages, un nom MCCS (HDMI1, DP1…) ou un code hexa (0x11).");
             return ExitInvalidArgument;
         }
         if (await ctx.RequireDdcAsync(monitor, ct).ConfigureAwait(false) is { } refused) return refused;
 
         try
         {
-            var state = await ctx.Commands.SetInputAsync(monitor, source, ct).ConfigureAwait(false);
+            var state = await ctx.Host.SwitchInputAsync(monitor, source, ct).ConfigureAwait(false);
             if (ctx.Json) ctx.WriteJson(MonitorReport.From(monitor, state, ctx.Config));
-            else Console.WriteLine($"{ctx.NameOf(monitor)} -> {DisplayNames.InputLabel(ctx.Config, monitor.Key, source)}");
+            else ctx.Out.WriteLine($"{ctx.NameOf(monitor)} -> {DisplayNames.InputLabel(ctx.Config, monitor.Key, source)}");
             return ExitOk;
         }
         catch (DdcException ex)
@@ -173,7 +203,7 @@ internal static class CliApp
             if (!int.TryParse(t, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value)
                 || (!relative && value is < 0 or > 100))
             {
-                Console.Error.WriteLine($"Valeur invalide : « {valueText} ». Attendu 0-100, +N ou -N.");
+                ctx.Err.WriteLine($"Valeur invalide : « {valueText} ». Attendu 0-100, +N ou -N.");
                 return ExitInvalidArgument;
             }
         }
@@ -187,7 +217,7 @@ internal static class CliApp
                 ? await ctx.Commands.ReadStateAsync(monitor, ct).ConfigureAwait(false)
                 : await ctx.Commands.SetBrightnessAsync(monitor, value, relative, ct).ConfigureAwait(false);
             if (ctx.Json) ctx.WriteJson(MonitorReport.From(monitor, state, ctx.Config));
-            else Console.WriteLine($"{ctx.NameOf(monitor)} : luminosité {state.Brightness}/{state.BrightnessMax}");
+            else ctx.Out.WriteLine($"{ctx.NameOf(monitor)} : luminosité {state.Brightness}/{state.BrightnessMax}");
             return ExitOk;
         }
         catch (DdcException ex)
@@ -219,7 +249,7 @@ internal static class CliApp
             }
             else
             {
-                Console.WriteLine(caps.Raw);
+                ctx.Out.WriteLine(caps.Raw);
             }
             return ExitOk;
         }
@@ -229,19 +259,41 @@ internal static class CliApp
         }
     }
 
+    private static async Task<int> ProfileAsync(CliContext ctx, string name, CancellationToken ct)
+    {
+        var result = await ctx.Host.ApplyProfileAsync(name, ct).ConfigureAwait(false);
+        if (!result.Found)
+        {
+            ctx.Err.WriteLine($"Profil introuvable : « {name} ». Profils : {string.Join(", ", ctx.Config.Profiles.Keys)}");
+            return ExitInvalidArgument;
+        }
+
+        if (ctx.Json)
+        {
+            ctx.WriteJson(new { profile = result.Profile, applied = result.AllApplied, steps = result.Steps });
+        }
+        else
+        {
+            ctx.Out.WriteLine($"Profil « {result.Profile} » :");
+            foreach (var s in result.Steps) ctx.Out.WriteLine($"  {(s.Applied ? "ok" : "--")}  {s.MonitorName} : {s.Detail}");
+        }
+        return result.Steps.Any(s => s.Detail == "pas de réponse DDC") ? ExitNoDdcResponse : ExitOk;
+    }
+
     private static string StatusText(string status) => status switch
     {
         "noDdc" => "non pilotable (DDC/CI désactivé dans l'OSD ? adaptateur, dock ?)",
         "noResponse" => "sans réponse",
+        "onOtherSource" => "sur une autre source",
         _ => "?",
     };
 
-    private static void WriteTable(string[] headers, List<string[]> rows)
+    private static void WriteTable(TextWriter output, string[] headers, List<string[]> rows)
     {
         var widths = headers.Select((h, i) => Math.Max(h.Length, rows.Max(r => r[i].Length))).ToArray();
-        Console.WriteLine(string.Join("  ", headers.Select((h, i) => h.PadRight(widths[i]))).TrimEnd());
+        output.WriteLine(string.Join("  ", headers.Select((h, i) => h.PadRight(widths[i]))).TrimEnd());
         foreach (var row in rows)
-            Console.WriteLine(string.Join("  ", row.Select((c, i) => c.PadRight(widths[i]))).TrimEnd());
+            output.WriteLine(string.Join("  ", row.Select((c, i) => c.PadRight(widths[i]))).TrimEnd());
     }
 
     /// <param name="Name">Nom MCCS (« HDMI1 ») ou code hexa.</param>
@@ -288,28 +340,26 @@ internal static class CliApp
             new(InputSources.Hex(v.Code), InputSources.DefaultName(v.Code), v.CustomName, v.Label, v.Hidden, v.Manual);
     }
 
-    private sealed class CliContext : IAsyncDisposable
+    private sealed class CliContext
     {
-        private readonly IDdcBackend _backend;
-
-        public CliContext(bool json, bool fake, ILogger log)
+        public CliContext(bool json, ICliHost host, TextWriter output, TextWriter error)
         {
             Json = json;
-            _backend = fake ? FakeDdcBackend.CreateDefault() : new Dxva2Backend(log);
-            State = new StateStore();
-            var cache = fake ? CapabilitiesCache.Disabled : new CapabilitiesCache(CapabilitiesCache.DefaultDirectory);
-            Registry = new MonitorRegistry(_backend, cache, State, log);
-            Commands = new CommandService(Registry, State, log);
-            Config = new ConfigStore(AppPaths.ConfigPath, log).Load();
+            Host = host;
+            Out = output;
+            Err = error;
         }
 
         public bool Json { get; }
-        public StateStore State { get; }
-        public MonitorRegistry Registry { get; }
-        public CommandService Commands { get; }
+        public ICliHost Host { get; }
+        public TextWriter Out { get; }
+        public TextWriter Err { get; }
+        public StateStore State => Host.State;
+        public MonitorRegistry Registry => Host.Registry;
+        public CommandService Commands => Host.Commands;
 
         /// <summary>Lue une fois : le CLI ne modifie jamais la config.</summary>
-        public AppConfig Config { get; }
+        public AppConfig Config => Host.Config;
 
         public string NameOf(MonitorEntry monitor) => DisplayNames.MonitorName(Config, monitor);
 
@@ -318,31 +368,27 @@ internal static class CliApp
             var monitor = Registry.Resolve(query, m => Config.Find(m.Key.ToString())?.Name);
             if (monitor is not null) return monitor;
 
-            Console.Error.WriteLine($"Écran introuvable ou ambigu : « {query} ». Écrans disponibles :");
-            foreach (var m in Registry.Monitors) Console.Error.WriteLine($"  {m.Index}  {NameOf(m)}  ({m.Key})");
+            Err.WriteLine($"Écran introuvable ou ambigu : « {query} ». Écrans disponibles :");
+            foreach (var m in Registry.Monitors) Err.WriteLine($"  {m.Index}  {NameOf(m)}  ({m.Key})");
             return null;
         }
 
         public async Task<int?> RequireDdcAsync(MonitorEntry monitor, CancellationToken ct)
         {
+            if (monitor.IsDetached) return null; // ramener un écran détaché passe par son handle conservé
             if (await Registry.EnsureDetectedAsync(monitor, ct).ConfigureAwait(false) != MonitorStatus.NoDdc) return null;
-            Console.Error.WriteLine($"{NameOf(monitor)} ne répond pas en DDC/CI (désactivé dans l'OSD ? adaptateur, dock ?).");
+            Err.WriteLine($"{NameOf(monitor)} ne répond pas en DDC/CI (désactivé dans l'OSD ? adaptateur, dock ?).");
             return ExitNoDdcResponse;
         }
 
         public int DdcFailure(MonitorEntry monitor, DdcException ex)
         {
-            Console.Error.WriteLine($"{NameOf(monitor)} : pas de réponse DDC ({ex.Message}).");
+            Err.WriteLine(monitor.IsDetached
+                ? $"{NameOf(monitor)} : retour impossible depuis ce PC, l'écran n'écoute plus sur l'entrée qu'il a quittée ({ex.Message})."
+                : $"{NameOf(monitor)} : pas de réponse DDC ({ex.Message}).");
             return ExitNoDdcResponse;
         }
 
-        public void WriteJson<T>(T value) => Console.WriteLine(JsonSerializer.Serialize(value, JsonOptions));
-
-        public ValueTask DisposeAsync()
-        {
-            Registry.Dispose();
-            _backend.Dispose();
-            return ValueTask.CompletedTask;
-        }
+        public void WriteJson<T>(T value) => Out.WriteLine(JsonSerializer.Serialize(value, JsonOptions));
     }
 }

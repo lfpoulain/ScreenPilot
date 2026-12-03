@@ -4,16 +4,20 @@ using ScreenPilot.App.Infrastructure;
 using ScreenPilot.App.Input;
 using ScreenPilot.Core.Commands;
 using ScreenPilot.Core.Config;
+using ScreenPilot.Core.Ddc;
 using ScreenPilot.Core.Monitors;
 
 namespace ScreenPilot.App.Settings;
 
 /// <summary>
-/// Page « Raccourcis ». Les actions de luminosité s'éditent ici ; les autres commandes (sources, profils,
-/// étape 5) sont conservées telles quelles et affichées en lecture seule.
+/// Page « Raccourcis » : luminosité, changement de source, profil. Une commande que la page ne sait pas représenter
+/// (pas fixe « +10 » écrit à la main) est conservée telle quelle et affichée en lecture seule.
 /// </summary>
 public sealed class ShortcutsSettingsViewModel : ObservableObject
 {
+    public const string InputKind = "input";
+    public const string ProfileKind = "profile";
+
     private readonly ConfigStore _config;
     private readonly MonitorRegistry _registry;
     private readonly HotkeyManager _hotkeys;
@@ -33,30 +37,51 @@ public sealed class ShortcutsSettingsViewModel : ObservableObject
 
     public IReadOnlyList<Choice> ActionChoices { get; } = new[]
     {
-        new Choice("+step", "Luminosité + (pas)"),
-        new Choice("-step", "Luminosité − (pas)"),
-        new Choice("+fineStep", "Luminosité + (pas fin)"),
-        new Choice("-fineStep", "Luminosité − (pas fin)"),
+        new Choice("+step", "Luminosité +"),
+        new Choice("-step", "Luminosité −"),
+        new Choice("+fineStep", "Luminosité + fin"),
+        new Choice("-fineStep", "Luminosité − fin"),
+        new Choice(InputKind, "Source"),
+        new Choice(ProfileKind, "Profil"),
     };
 
+    /// <summary>Écrans connectés, plus « Cible par défaut » (valeur vide) pour la luminosité.</summary>
     public IReadOnlyList<Choice> MonitorChoices { get; private set; } = Array.Empty<Choice>();
+
+    public IReadOnlyList<Choice> ProfileChoices { get; private set; } = Array.Empty<Choice>();
 
     public ICommand AddCommand { get; }
 
     public ICommand RestoreDefaultsCommand { get; }
 
+    internal AppConfig Config => _config.Current;
+
+    internal MonitorRegistry Registry => _registry;
+
     public void Reload()
     {
         var config = _config.Current;
         var monitors = new List<Choice> { new("", "Cible par défaut") };
-        monitors.AddRange(_registry.Monitors.Select(m => new Choice(m.Key.ToString(), DisplayNames.MonitorName(config, m))));
+        monitors.AddRange(_registry.Monitors.Where(m => !m.IsDetached).Select(m => new Choice(m.Key.ToString(), DisplayNames.MonitorName(config, m))));
         MonitorChoices = monitors;
+        ProfileChoices = config.Profiles.Keys.OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).Select(n => new Choice(n, n)).ToList();
         Raise(nameof(MonitorChoices));
+        Raise(nameof(ProfileChoices));
 
         Rows.Clear();
         foreach (var (combo, command) in config.Hotkeys)
             Rows.Add(new ShortcutRowViewModel(this, combo, command));
         RefreshStatuses();
+    }
+
+    /// <summary>
+    /// Profils créés, renommés ou supprimés ailleurs : on recharge, sinon le prochain enregistrement de cette page
+    /// réécrirait les anciennes commandes « profile … ».
+    /// </summary>
+    public void OnConfigChanged(AppConfig config)
+    {
+        var known = ProfileChoices.Where(c => !c.Label.EndsWith("(profil inexistant)")).Select(c => c.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (!known.SetEquals(config.Profiles.Keys)) Reload();
     }
 
     /// <summary>Saisie d'une combinaison : les raccourcis sont suspendus, sinon Windows les intercepterait.</summary>
@@ -80,11 +105,27 @@ public sealed class ShortcutsSettingsViewModel : ObservableObject
         _config.Update(c => c.Hotkeys = map);
     }
 
-    internal void EnsureMonitorChoice(string key)
+    internal Choice EnsureMonitorChoice(string text)
     {
-        if (MonitorChoices.Any(c => c.Value.Equals(key, StringComparison.OrdinalIgnoreCase))) return;
-        MonitorChoices = MonitorChoices.Append(new Choice(key, $"{key} (non connecté)")).ToList();
+        var config = _config.Current;
+        var monitor = _registry.Resolve(text, m => config.Find(m.Key.ToString())?.Name);
+        var key = monitor?.Key.ToString() ?? text;
+        var existing = MonitorChoices.FirstOrDefault(c => c.Value.Equals(key, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null) return existing;
+        var added = new Choice(key, $"{key} (non connecté)");
+        MonitorChoices = MonitorChoices.Append(added).ToList();
         Raise(nameof(MonitorChoices));
+        return added;
+    }
+
+    internal Choice EnsureProfileChoice(string name)
+    {
+        var existing = ProfileChoices.FirstOrDefault(c => c.Value.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null) return existing;
+        var added = new Choice(name, $"{name} (profil inexistant)");
+        ProfileChoices = ProfileChoices.Append(added).ToList();
+        Raise(nameof(ProfileChoices));
+        return added;
     }
 
     private void RestoreDefaults()
@@ -122,6 +163,9 @@ public sealed class ShortcutRowViewModel : ObservableObject
     private string _combo;
     private Choice? _action;
     private Choice? _monitor;
+    private Choice? _input;
+    private Choice? _profile;
+    private IReadOnlyList<Choice> _inputChoices = Array.Empty<Choice>();
     private HotkeyStatus? _status;
 
     internal ShortcutRowViewModel(ShortcutsSettingsViewModel owner, string combo, string? command)
@@ -130,17 +174,25 @@ public sealed class ShortcutRowViewModel : ObservableObject
         _combo = HotkeyCombo.Normalize(combo) ?? combo;
         RemoveCommand = new RelayCommand(() => _owner.Remove(this));
 
-        var parsed = command is null ? new BrightnessAction(null, 1, StepKind.Normal) : HotkeyCommandParser.Parse(command);
-        if (parsed is BrightnessAction { Step: not StepKind.Fixed } b)
+        switch (command is null ? new BrightnessAction(null, 1, StepKind.Normal) : HotkeyCommandParser.Parse(command))
         {
-            var value = (b.Sign < 0 ? "-" : "+") + (b.Step == StepKind.Fine ? "fineStep" : "step");
-            _action = owner.ActionChoices.First(c => c.Value == value);
-            if (b.Monitor is not null) owner.EnsureMonitorChoice(b.Monitor);
-            _monitor = owner.MonitorChoices.FirstOrDefault(c => c.Value.Equals(b.Monitor ?? "", StringComparison.OrdinalIgnoreCase));
-        }
-        else
-        {
-            _otherCommand = command;
+            case BrightnessAction { Step: not StepKind.Fixed } b:
+                _action = owner.ActionChoices.First(c => c.Value == (b.Sign < 0 ? "-" : "+") + (b.Step == StepKind.Fine ? "fineStep" : "step"));
+                _monitor = b.Monitor is null ? owner.MonitorChoices[0] : owner.EnsureMonitorChoice(b.Monitor);
+                break;
+            case InputAction i:
+                _action = owner.ActionChoices.First(c => c.Value == ShortcutsSettingsViewModel.InputKind);
+                _monitor = owner.EnsureMonitorChoice(i.Monitor);
+                RebuildInputChoices();
+                _input = FindOrAddInput(i.Input);
+                break;
+            case ProfileAction p:
+                _action = owner.ActionChoices.First(c => c.Value == ShortcutsSettingsViewModel.ProfileKind);
+                _profile = owner.EnsureProfileChoice(p.Profile);
+                break;
+            default:
+                _otherCommand = command;
+                break;
         }
     }
 
@@ -159,17 +211,46 @@ public sealed class ShortcutRowViewModel : ObservableObject
 
     internal string? CanonicalCombo => HotkeyCombo.Normalize(_combo);
 
-    public bool IsBrightness => _otherCommand is null;
+    public bool IsEditable => _otherCommand is null;
 
-    /// <summary>Commande non éditable ici (source, profil) : affichée telle quelle.</summary>
+    /// <summary>Commande écrite à la main que la page ne sait pas éditer : affichée telle quelle.</summary>
     public string? OtherCommand => _otherCommand;
+
+    private string? Kind => _action?.Value switch
+    {
+        ShortcutsSettingsViewModel.InputKind => ShortcutsSettingsViewModel.InputKind,
+        ShortcutsSettingsViewModel.ProfileKind => ShortcutsSettingsViewModel.ProfileKind,
+        null => null,
+        _ => "brightness",
+    };
+
+    public bool ShowMonitor => IsEditable && Kind is "brightness" or ShortcutsSettingsViewModel.InputKind;
+
+    public bool ShowInput => IsEditable && Kind == ShortcutsSettingsViewModel.InputKind;
+
+    public bool ShowProfile => IsEditable && Kind == ShortcutsSettingsViewModel.ProfileKind;
 
     public Choice? Action
     {
         get => _action;
         set
         {
-            if (Set(ref _action, value)) _owner.Save();
+            var previousKind = Kind;
+            if (!Set(ref _action, value)) return;
+            if (Kind != previousKind)
+            {
+                // Changer de source vise toujours un écran précis.
+                if (Kind == ShortcutsSettingsViewModel.InputKind && string.IsNullOrEmpty(_monitor?.Value))
+                    _monitor = _owner.MonitorChoices.Skip(1).FirstOrDefault();
+                if (Kind == "brightness" && _monitor is null) _monitor = _owner.MonitorChoices[0];
+                RebuildInputChoices();
+                Raise(nameof(Monitor));
+                Raise(nameof(ShowMonitor));
+                Raise(nameof(ShowInput));
+                Raise(nameof(ShowProfile));
+            }
+            _owner.Save();
+            Raise(nameof(StatusText));
         }
     }
 
@@ -178,18 +259,59 @@ public sealed class ShortcutRowViewModel : ObservableObject
         get => _monitor;
         set
         {
-            if (Set(ref _monitor, value)) _owner.Save();
+            if (!Set(ref _monitor, value)) return;
+            RebuildInputChoices();
+            _owner.Save();
+            Raise(nameof(StatusText));
         }
     }
 
+    public IReadOnlyList<Choice> InputChoices
+    {
+        get => _inputChoices;
+        private set => Set(ref _inputChoices, value);
+    }
+
+    public Choice? Input
+    {
+        get => _input;
+        set
+        {
+            if (!Set(ref _input, value)) return;
+            _owner.Save();
+            Raise(nameof(StatusText));
+        }
+    }
+
+    public Choice? Profile
+    {
+        get => _profile;
+        set
+        {
+            if (!Set(ref _profile, value)) return;
+            _owner.Save();
+            Raise(nameof(StatusText));
+        }
+    }
+
+    /// <summary>Commande pour la config, ou null si incomplète (pas enregistrée).</summary>
     internal string? Command
     {
         get
         {
             if (_otherCommand is not null) return _otherCommand;
-            if (_action is null) return null;
-            var monitor = string.IsNullOrEmpty(_monitor?.Value) ? null : _monitor!.Value;
-            return HotkeyCommandParser.Parse($"brightness {_action.Value}") is BrightnessAction b ? (b with { Monitor = monitor }).Format() : null;
+            switch (Kind)
+            {
+                case ShortcutsSettingsViewModel.InputKind:
+                    return string.IsNullOrEmpty(_monitor?.Value) || _input is null ? null : new InputAction(_monitor.Value, _input.Value).Format();
+                case ShortcutsSettingsViewModel.ProfileKind:
+                    return _profile is null ? null : new ProfileAction(_profile.Value).Format();
+                case "brightness":
+                    var monitor = string.IsNullOrEmpty(_monitor?.Value) ? null : _monitor!.Value;
+                    return HotkeyCommandParser.Parse($"brightness {_action!.Value}") is BrightnessAction b ? (b with { Monitor = monitor }).Format() : null;
+                default:
+                    return null;
+            }
         }
     }
 
@@ -204,20 +326,63 @@ public sealed class ShortcutRowViewModel : ObservableObject
         }
     }
 
-    public string StatusText => !HasCombo
-        ? "Cliquez dans le champ puis appuyez sur la combinaison"
-        : _status switch
+    public string StatusText
+    {
+        get
         {
-            HotkeyStatus.Active => "Actif",
-            HotkeyStatus.AlreadyUsed => "Déjà utilisé par une autre application",
-            HotkeyStatus.Duplicate => "En double",
-            HotkeyStatus.InvalidCommand => "Commande invalide",
-            HotkeyStatus.InvalidCombo => "Combinaison refusée par Windows",
-            HotkeyStatus.Suspended => "En pause pendant la saisie",
-            _ => "",
-        };
+            if (!HasCombo) return "Cliquez dans le champ puis appuyez sur la combinaison";
+            if (Command is null)
+            {
+                return Kind switch
+                {
+                    ShortcutsSettingsViewModel.InputKind => "Choisissez l'écran et la source",
+                    ShortcutsSettingsViewModel.ProfileKind => "Choisissez un profil (créez-en dans la page Profils)",
+                    _ => "Action incomplète",
+                };
+            }
+            return _status switch
+            {
+                HotkeyStatus.Active => "Actif",
+                HotkeyStatus.AlreadyUsed => "Déjà utilisé par une autre application",
+                HotkeyStatus.Duplicate => "En double",
+                HotkeyStatus.InvalidCommand => "Commande invalide",
+                HotkeyStatus.InvalidCombo => "Combinaison refusée par Windows",
+                HotkeyStatus.Suspended => "En pause pendant la saisie",
+                _ => "",
+            };
+        }
+    }
 
-    public bool IsProblem => HasCombo && _status is HotkeyStatus.AlreadyUsed or HotkeyStatus.Duplicate or HotkeyStatus.InvalidCommand or HotkeyStatus.InvalidCombo;
+    public bool IsProblem => HasCombo && (Command is null || _status is HotkeyStatus.AlreadyUsed or HotkeyStatus.Duplicate or HotkeyStatus.InvalidCommand or HotkeyStatus.InvalidCombo);
 
     public ICommand RemoveCommand { get; }
+
+    private void RebuildInputChoices()
+    {
+        if (Kind != ShortcutsSettingsViewModel.InputKind || string.IsNullOrEmpty(_monitor?.Value))
+        {
+            InputChoices = Array.Empty<Choice>();
+            return;
+        }
+
+        var config = _owner.Config;
+        var entry = _owner.Registry.Monitors.FirstOrDefault(m => m.Key.ToString().Equals(_monitor.Value, StringComparison.OrdinalIgnoreCase));
+        InputChoices = entry is null
+            ? Array.Empty<Choice>()
+            : DisplayNames.Inputs(config, entry, includeHidden: true).Select(v => new Choice(InputSources.Hex(v.Code), v.Label)).ToList();
+        if (_input is not null && InputChoices.All(c => c.Value != _input.Value)) _input = null;
+        Raise(nameof(Input));
+    }
+
+    private Choice FindOrAddInput(string text)
+    {
+        var config = _owner.Config;
+        var entry = _owner.Registry.Monitors.FirstOrDefault(m => m.Key.ToString().Equals(_monitor?.Value, StringComparison.OrdinalIgnoreCase));
+        var hex = entry is not null && DisplayNames.TryResolveInput(config, entry.Key, text, out var code) ? InputSources.Hex(code) : text;
+        var existing = InputChoices.FirstOrDefault(c => c.Value.Equals(hex, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null) return existing;
+        var added = new Choice(hex, hex);
+        InputChoices = InputChoices.Append(added).ToList();
+        return added;
+    }
 }

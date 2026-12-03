@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using ScreenPilot.Core.Monitors;
 
 namespace ScreenPilot.Core.Ddc;
@@ -23,8 +23,17 @@ public sealed class FakeMonitor
     /// <summary>Nombre de commandes à faire échouer avant de répondre normalement.</summary>
     public int FailNextCalls { get; set; }
 
-    /// <summary>Après un changement de source, l'écran disparaît de l'énumération mais le handle répond encore.</summary>
+    /// <summary>
+    /// Après un changement de source, l'écran disparaît de l'énumération ; il réapparaît quand on le ramène
+    /// sur <see cref="HomeInput"/> (la source de ce PC).
+    /// </summary>
     public bool DisappearOnInputChange { get; set; }
+
+    /// <summary>Source de ce PC ; null = la source courante au premier changement.</summary>
+    public byte? HomeInput { get; set; }
+
+    /// <summary>Faux = l'écran n'écoute plus le DDC une fois sur une autre source (« retour impossible depuis ce PC »).</summary>
+    public bool RespondsWhileAway { get; set; } = true;
 
     public bool Present { get; set; } = true;
 }
@@ -41,6 +50,7 @@ public sealed class FakeDdcBackend : IDdcBackend
     private readonly object _lock = new();
     private readonly List<FakeCall> _calls = new();
     private readonly Dictionary<nint, FakeMonitor> _handles = new();
+    private readonly HashSet<nint> _retained = new();
     private nint _nextHandle = 1;
 
     public List<FakeMonitor> Monitors { get; } = new();
@@ -57,7 +67,7 @@ public sealed class FakeDdcBackend : IDdcBackend
         lock (_lock)
         {
             EnumerateCount++;
-            _handles.Clear();
+            foreach (var h in _handles.Keys.Where(h => !_retained.Contains(h)).ToList()) _handles.Remove(h);
             var result = new List<PhysicalMonitor>();
             for (var i = 0; i < Monitors.Count; i++)
             {
@@ -98,8 +108,9 @@ public sealed class FakeDdcBackend : IDdcBackend
             Record(label, "set", code, value, ok);
             if (!ok) throw new DdcException($"[fake] Écriture VCP 0x{code:X2}={value} sans réponse");
             var max = m.Values[code].Maximum;
+            if (code == VcpCodes.InputSource) m.HomeInput ??= (byte)m.Values[code].Current;
             m.Values[code] = (value, max);
-            if (code == VcpCodes.InputSource && m.DisappearOnInputChange) m.Present = false;
+            if (code == VcpCodes.InputSource && m.DisappearOnInputChange) m.Present = value == m.HomeInput;
         }
     }
 
@@ -131,9 +142,23 @@ public sealed class FakeDdcBackend : IDdcBackend
         }
     }
 
+    public void Retain(PhysicalMonitor monitor)
+    {
+        lock (_lock) _retained.Add(monitor.Handle);
+    }
+
+    public void Release(PhysicalMonitor monitor)
+    {
+        lock (_lock)
+        {
+            if (_retained.Remove(monitor.Handle)) _handles.Remove(monitor.Handle);
+        }
+    }
+
     private static bool TryConsumeFailure(FakeMonitor m)
     {
         if (!m.DdcSupported) return false;
+        if (!m.Present && !m.RespondsWhileAway) return false;
         if (m.FailNextCalls <= 0) return true;
         m.FailNextCalls--;
         return false;

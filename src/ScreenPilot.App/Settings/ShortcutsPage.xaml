@@ -19,18 +19,18 @@
     <StackPanel Margin="32,8,32,32" MaxWidth="980">
         <ui:TextBlock Margin="0,0,0,4" FontTypography="Title" Text="Raccourcis" />
         <ui:TextBlock Margin="0,0,0,16" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
-                      Text="Raccourcis globaux, actifs dans toutes les applications. Cliquez dans un champ puis appuyez sur la combinaison voulue (Retour arrière pour effacer). Les raccourcis de source et de profil arrivent avec les profils." />
+                      Text="Raccourcis globaux, actifs dans toutes les applications. Cliquez dans un champ puis appuyez sur la combinaison voulue (Retour arrière pour effacer). Chaque raccourci règle la luminosité, change la source d'un écran ou applique un profil." />
 
         <Grid Margin="0,0,0,6">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="210" />
-                <ColumnDefinition Width="200" />
+                <ColumnDefinition Width="180" />
+                <ColumnDefinition Width="170" />
                 <ColumnDefinition Width="*" MinWidth="150" />
                 <ColumnDefinition Width="44" />
             </Grid.ColumnDefinitions>
             <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="Combinaison" />
             <ui:TextBlock Grid.Column="1" FontTypography="Caption" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="Action" />
-            <ui:TextBlock Grid.Column="2" FontTypography="Caption" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="Écran" />
+            <ui:TextBlock Grid.Column="2" FontTypography="Caption" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="Paramètres" />
         </Grid>
 
         <ItemsControl ItemsSource="{Binding Rows}">
@@ -38,8 +38,8 @@
                 <DataTemplate DataType="{x:Type local:ShortcutRowViewModel}">
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="210" />
-                            <ColumnDefinition Width="200" />
+                            <ColumnDefinition Width="180" />
+                            <ColumnDefinition Width="170" />
                             <ColumnDefinition Width="*" MinWidth="150" />
                             <ColumnDefinition Width="44" />
                         </Grid.ColumnDefinitions>
@@ -53,15 +53,27 @@
                                     PreviewKeyDown="Combo_PreviewKeyDown" GotKeyboardFocus="Combo_GotFocus" LostKeyboardFocus="Combo_LostFocus"
                                     AutomationProperties.Name="Combinaison du raccourci" />
 
-                        <ComboBox Grid.Column="1" Margin="0,0,8,0" Visibility="{Binding IsBrightness, Converter={StaticResource BoolToVisibility}}"
+                        <ComboBox Grid.Column="1" Margin="0,0,8,0" Visibility="{Binding IsEditable, Converter={StaticResource BoolToVisibility}}"
                                   ItemsSource="{Binding DataContext.ActionChoices, ElementName=Root}" SelectedItem="{Binding Action}" DisplayMemberPath="Label"
                                   AutomationProperties.Name="Action" />
-                        <ComboBox Grid.Column="2" Margin="0,0,8,0" Visibility="{Binding IsBrightness, Converter={StaticResource BoolToVisibility}}"
-                                  ItemsSource="{Binding DataContext.MonitorChoices, ElementName=Root}" SelectedItem="{Binding Monitor}" DisplayMemberPath="Label"
-                                  AutomationProperties.Name="Écran" />
+                        <Grid Grid.Column="2" Margin="0,0,0,0" Visibility="{Binding IsEditable, Converter={StaticResource BoolToVisibility}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox Margin="0,0,8,0" Visibility="{Binding ShowMonitor, Converter={StaticResource BoolToVisibility}}"
+                                      ItemsSource="{Binding DataContext.MonitorChoices, ElementName=Root}" SelectedItem="{Binding Monitor}" DisplayMemberPath="Label"
+                                      AutomationProperties.Name="Écran" />
+                            <ComboBox Grid.Column="1" Width="130" Visibility="{Binding ShowInput, Converter={StaticResource BoolToVisibility}}"
+                                      ItemsSource="{Binding InputChoices}" SelectedItem="{Binding Input}" DisplayMemberPath="Label"
+                                      AutomationProperties.Name="Source" />
+                            <ComboBox Grid.ColumnSpan="2" Visibility="{Binding ShowProfile, Converter={StaticResource BoolToVisibility}}"
+                                      ItemsSource="{Binding DataContext.ProfileChoices, ElementName=Root}" SelectedItem="{Binding Profile}" DisplayMemberPath="Label"
+                                      AutomationProperties.Name="Profil" />
+                        </Grid>
                         <ui:TextBlock Grid.Column="1" Grid.ColumnSpan="2" VerticalAlignment="Center" FontFamily="Consolas"
                                       Text="{Binding OtherCommand}" TextTrimming="CharacterEllipsis"
-                                      Visibility="{Binding IsBrightness, Converter={StaticResource InverseBoolToVisibility}}" />
+                                      Visibility="{Binding IsEditable, Converter={StaticResource InverseBoolToVisibility}}" />
 
                         <ui:TextBlock Grid.Row="1" Grid.ColumnSpan="3" Margin="2,4,0,0" FontTypography="Caption" TextWrapping="Wrap" Text="{Binding StatusText}">
                             <ui:TextBlock.Style>

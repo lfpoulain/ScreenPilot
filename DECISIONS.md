@@ -77,6 +77,19 @@ Une ligne par décision prise hors de la spec, la plus récente en bas.
 - Raccourcis de source et de profil : analysés et conservés, affichés en lecture seule dans les réglages ; exécution à l'étape 5.
 - OSD : fenêtre transparente non activable et traversée par la souris, une par écran (« tous les écrans » en montre une sur chacun), en bas au centre à 48 DIP de la zone de travail, masquée après 1,5 s. Fond plein (l'acrylique ne s'affiche pas sur une fenêtre jamais active). Pas d'OSD pour la molette sur une carte du flyout.
 
+## Étape 5 – Profils, sources, retour automatique, named pipe
+
+- Profils : luminosité appliquée avant la source (un changement de source peut faire disparaître l'écran) ; écran absent ou non pilotable ignoré et signalé ; source déjà active non renvoyée. « Créer depuis l'état actuel » relit d'abord chaque écran.
+- Renommer un profil met à jour les raccourcis qui le visent. La page Raccourcis se recharge quand la liste des profils change ailleurs, sinon elle réécrirait les anciennes commandes.
+- Retour automatique : par écran (`autoRevertSeconds`, 5 à 60 s, désactivé par défaut), appliqué à tout changement de source fait par l'app (flyout, raccourci, profil, CLI transmise à l'app), pas seulement à l'écran qui affiche l'app : c'est prévisible et c'est ce que vérifie le critère d'acceptation. Une seule fenêtre de confirmation pour tous les écrans en attente, sur un écran resté visible (le principal s'il n'a pas basculé, sinon un autre). La fermer par la croix = garder. Plusieurs bascules successives : retour vers la source d'origine.
+- CLI sans app : pas de retour automatique ni d'OSD (pas d'interface pour confirmer).
+- Écran détaché : un écran qui disparaît de l'énumération moins de 90 s après un changement de source fait d'ici garde son handle dxva2 (`Retain`/`Release` sur le backend) et sa file. Sa carte affiche « Sur une autre source » avec « Revenir sur <source> ». En cas d'échec : « Retour impossible depuis ce PC… ». Il disparaît quand il revient dans l'énumération ; sinon il reste jusqu'au redémarrage de l'app. Un écran simplement débranché n'est pas gardé.
+- Source de retour : celle lue avant le changement (relue si inconnue, ce qui coûte une lecture DDC).
+- Named pipe : `ScreenPilot.Cli.<utilisateur>.<session>`, `PipeOptions.CurrentUserOnly`, un message JSON préfixé par sa longueur dans chaque sens. Le CLI teste d'abord le mutex de l'app (aucune attente si elle ne tourne pas), sinon connexion en 1,5 s au plus ; en cas d'échec, exécution locale. L'aide, les erreurs de syntaxe et `--fake-monitors` restent locaux.
+- Côté app, les commandes CLI s'exécutent sur le registre et les files de l'app, sans ré-énumération ; changement de source et profils passent par le thread UI (retour automatique, OSD).
+- OSD de message (2 s, en bas au centre de l'écran sous le curseur) pour les changements de source et les profils déclenchés hors du flyout.
+- Toujours ouvert : le shell n'attend pas un exe GUI lancé sans redirection (voir étape 1). Options : stub console `screenpilot.com` à côté de l'exe (≈ 70 Mo en self-contained, ou NativeAOT si la chaîne C++ est installée), ou accepter la limite. À trancher avec le packaging (étape 6).
+
 ## Matériel constaté sur le poste de dev
 
 - ASUS PA27A : clé `AUS-2760-<série>` (code produit 2760, pas 27A1), sources `0F 10 11 12 13`, source courante `0x0F` (max annoncé 0x14), luminosité 50/100. Lectures et écritures OK.

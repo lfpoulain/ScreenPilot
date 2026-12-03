@@ -20,11 +20,13 @@ public partial class OsdWindow : Window
     private const double BottomOffsetDip = 48;
 
     private readonly DispatcherTimer _hideTimer;
+    private readonly TimeSpan _brightnessHideAfter;
     private IntPtr _monitor;
 
     public OsdWindow(TimeSpan hideAfter)
     {
         InitializeComponent();
+        _brightnessHideAfter = hideAfter;
         _hideTimer = new DispatcherTimer { Interval = hideAfter };
         _hideTimer.Tick += (_, _) =>
         {
@@ -42,13 +44,32 @@ public partial class OsdWindow : Window
 
     public void ShowBrightness(IntPtr monitor, string name, int value, int max, bool available)
     {
+        MessagePanel.Visibility = Visibility.Collapsed;
+        BrightnessPanel.Visibility = Visibility.Visible;
         NameText.Text = name;
         UnavailableText.Visibility = available ? Visibility.Collapsed : Visibility.Visible;
         ValueText.Text = available ? value.ToString() : "–";
         var ratio = available && max > 0 ? Math.Clamp(value / (double)max, 0, 1) : 0;
         FillScale.ScaleX = ratio;
         SunIcon.Opacity = available ? 1 : 0.5;
+        ShowOn(monitor, _brightnessHideAfter);
+    }
 
+    /// <summary>Message de confirmation (source, profil, retour).</summary>
+    public void ShowMessage(IntPtr monitor, Wpf.Ui.Controls.SymbolRegular symbol, string title, string detail, TimeSpan duration)
+    {
+        BrightnessPanel.Visibility = Visibility.Collapsed;
+        MessagePanel.Visibility = Visibility.Visible;
+        MessageIcon.Symbol = symbol;
+        MessageTitle.Text = title;
+        MessageDetail.Text = detail;
+        MessageDetail.Visibility = string.IsNullOrEmpty(detail) ? Visibility.Collapsed : Visibility.Visible;
+        ShowOn(monitor, duration);
+    }
+
+    private void ShowOn(IntPtr monitor, TimeSpan duration)
+    {
+        _hideTimer.Interval = duration;
         if (!IsVisible || monitor != _monitor)
         {
             _monitor = monitor;

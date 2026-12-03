@@ -134,6 +134,30 @@ public sealed class MonitorSettingsViewModel : ObservableObject
 
     public ObservableCollection<InputSettingsViewModel> Inputs { get; } = new();
 
+    /// <summary>Retour automatique après un changement de source non confirmé.</summary>
+    public bool AutoRevertEnabled
+    {
+        get => _config.Current.Find(Key)?.AutoRevertSeconds is > 0;
+        set
+        {
+            Update(m => m.AutoRevertSeconds = value ? (m.AutoRevertSeconds is > 0 ? m.AutoRevertSeconds : 15) : null);
+            Raise(nameof(AutoRevertEnabled));
+            Raise(nameof(AutoRevertSeconds));
+        }
+    }
+
+    public int AutoRevertSeconds
+    {
+        get => _config.Current.Find(Key)?.AutoRevertSeconds is int s and > 0 ? s : 15;
+        set
+        {
+            var v = Math.Clamp(value, 5, 60);
+            Update(m => m.AutoRevertSeconds = v);
+            Raise(nameof(AutoRevertEnabled));
+            Raise(nameof(AutoRevertSeconds));
+        }
+    }
+
     /// <summary>Plancher au clavier et à la molette, en % du maximum de l'écran.</summary>
     public int BrightnessMin
     {

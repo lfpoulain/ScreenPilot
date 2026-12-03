@@ -53,6 +53,19 @@
 
                                 <!-- Sources -->
                                 <StackPanel Visibility="{Binding IsDdc, Converter={StaticResource BoolToVisibility}}">
+                                    <ui:TextBlock Margin="0,20,0,2" FontTypography="BodyStrong" Text="Retour automatique" />
+                                    <ui:TextBlock Margin="0,0,0,8" FontTypography="Caption" TextWrapping="Wrap"
+                                                  Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                  Text="Après un changement de source, demande confirmation et revient sur la source précédente sans réponse, comme le changement de résolution de Windows. Utile si l'écran choisi n'affiche rien." />
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:ToggleSwitch VerticalAlignment="Center" IsChecked="{Binding AutoRevertEnabled}" AutomationProperties.Name="Retour automatique" />
+                                        <ui:TextBlock Margin="16,0,8,0" VerticalAlignment="Center" Text="Délai" />
+                                        <Slider Width="200" VerticalAlignment="Center" Minimum="5" Maximum="60" IsSnapToTickEnabled="True" TickFrequency="1"
+                                                IsEnabled="{Binding AutoRevertEnabled}" Value="{Binding AutoRevertSeconds, Delay=300}"
+                                                AutomationProperties.Name="Délai du retour automatique" />
+                                        <ui:TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Text="{Binding AutoRevertSeconds, StringFormat={}{0} s}" />
+                                    </StackPanel>
+
                                     <ui:TextBlock Margin="0,20,0,2" FontTypography="BodyStrong" Text="Luminosité au clavier et à la molette" />
                                     <ui:TextBlock Margin="0,0,0,8" FontTypography="Caption" TextWrapping="Wrap"
                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"

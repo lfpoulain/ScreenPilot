@@ -3,7 +3,10 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using ScreenPilot.App.Actions;
+using ScreenPilot.App.Cli;
 using ScreenPilot.App.Flyout;
+using ScreenPilot.App.Ipc;
 using ScreenPilot.App.Infrastructure;
 using ScreenPilot.App.Input;
 using ScreenPilot.App.Osd;
@@ -38,10 +41,14 @@ internal sealed class AppHost : IDisposable
     private readonly OsdService _osd;
     private readonly HotkeyManager _hotkeys;
     private readonly WheelHook _wheel;
+    private readonly ProfileService _profiles;
+    private readonly InputSwitcher _switcher;
+    private readonly CliPipeServer _pipe;
     private SettingsWindow? _settings;
     private MonitorsSettingsViewModel? _settingsMonitors;
     private BrightnessSettingsViewModel? _settingsBrightness;
     private ShortcutsSettingsViewModel? _settingsShortcuts;
+    private ProfilesSettingsViewModel? _settingsProfiles;
 
     public AppHost(AppOptions options, ILogger log)
     {
@@ -65,16 +72,29 @@ internal sealed class AppHost : IDisposable
         _hotkeys.Pressed += OnHotkey;
         _wheel = new WheelHook(dispatcher, log);
         _wheel.Notch += OnWheel;
-        _config.Changed += _ => dispatcher.BeginInvoke(ApplyInputSettings);
+        _config.Changed += c => dispatcher.BeginInvoke(() =>
+        {
+            ApplyInputSettings();
+            _settingsShortcuts?.OnConfigChanged(c);
+        });
 
-        _flyoutVm = new FlyoutViewModel(_registry, _commands, _brightness, _state, _config, log, dispatcher);
+        _profiles = new ProfileService(_commands, () => _config.Current, log);
+        _switcher = new InputSwitcher(_commands, _profiles, _config, _osd, log);
+        _pipe = new CliPipeServer(() => new AppCliHost(this, dispatcher), log);
+
+        _flyoutVm = new FlyoutViewModel(_registry, _commands, _brightness,
+            switchInput: (m, input) => _switcher.SwitchAsync(m, input, showOsd: false),
+            applyProfile: name => _ = _switcher.ApplyProfileAsync(name),
+            _state, _config, log, dispatcher);
         _flyout = new FlyoutWindow(_flyoutVm);
         _tray = new TrayIconService(
             toggleFlyout: () => _flyout.Toggle(),
             openSettings: OpenSettings,
             refresh: () => _ = RefreshAsync(),
             openLogs: OpenLogs,
-            quit: () => Application.Current.Shutdown());
+            quit: () => Application.Current.Shutdown(),
+            profileNames: () => _config.Current.Profiles.Keys.OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList(),
+            applyProfile: name => _ = _switcher.ApplyProfileAsync(name));
         _tray.Hovered += () => _wheel.SetTrayRect(_tray.GetIconRect());
 
         _trimmer = new IdleTrimmer(TimeSpan.FromSeconds(5));
@@ -104,6 +124,8 @@ internal sealed class AppHost : IDisposable
 
         _tray.Show();
         ApplyInputSettings();
+        _flyoutVm.RebuildProfiles();
+        _pipe.Start();
         await RefreshAsync();
     }
 
@@ -118,13 +140,15 @@ internal sealed class AppHost : IDisposable
             _settingsMonitors.Reload();
             _settingsBrightness = new BrightnessSettingsViewModel(_config, _registry);
             _settingsShortcuts = new ShortcutsSettingsViewModel(_config, _registry, _hotkeys);
-            _settings = new SettingsWindow(_settingsMonitors, _settingsBrightness, _settingsShortcuts, new GeneralSettingsViewModel(_config, _rootLog));
+            _settingsProfiles = new ProfilesSettingsViewModel(_config, _commands, _profiles, name => _ = _switcher.ApplyProfileAsync(name));
+            _settings = new SettingsWindow(_settingsMonitors, _settingsBrightness, _settingsProfiles, _settingsShortcuts, new GeneralSettingsViewModel(_config, _rootLog));
             _settings.Closed += (_, _) =>
             {
                 _settings = null;
                 _settingsMonitors = null;
                 _settingsBrightness = null;
                 _settingsShortcuts = null;
+                _settingsProfiles = null;
                 ScheduleTrimIfIdle();
             };
         }
@@ -136,6 +160,7 @@ internal sealed class AppHost : IDisposable
 
     public void Dispose()
     {
+        _pipe.Dispose();
         _wheel.Dispose();
         _hotkeys.Dispose();
         _osd.Dispose();
@@ -155,6 +180,7 @@ internal sealed class AppHost : IDisposable
         _settingsMonitors?.Reload();
         _settingsBrightness?.Reload();
         _settingsShortcuts?.Reload();
+        _settingsProfiles?.Reload();
         ScheduleTrimIfIdle();
     }
 
@@ -175,8 +201,21 @@ internal sealed class AppHost : IDisposable
             case BrightnessAction b:
                 Adjust(BrightnessTargets.Resolve(_registry, _state, _config.Current, b.Monitor), b.Sign, b.Step, b.Amount);
                 break;
+            case InputAction i:
+                var config = _config.Current;
+                var monitor = _registry.Resolve(i.Monitor, m => config.Find(m.Key.ToString())?.Name);
+                if (monitor is null)
+                    _osd.ShowMessage(Wpf.Ui.Controls.SymbolRegular.Warning24, $"Écran « {i.Monitor} » introuvable");
+                else if (!DisplayNames.TryResolveInput(config, monitor.Key, i.Input, out var input))
+                    _osd.ShowMessage(Wpf.Ui.Controls.SymbolRegular.Warning24, DisplayNames.MonitorName(config, monitor), $"Source « {i.Input} » inconnue");
+                else
+                    _ = _switcher.SwitchAsync(monitor, input);
+                break;
+            case ProfileAction p:
+                _ = _switcher.ApplyProfileAsync(p.Profile);
+                break;
             default:
-                _log.Information("Raccourci {Combo} : « {Command} » sera géré à l'étape 5 (sources et profils)", combo, command);
+                _log.Warning("Raccourci {Combo} : commande invalide « {Command} »", combo, command);
                 break;
         }
     }
@@ -243,6 +282,7 @@ internal sealed class AppHost : IDisposable
                     "general" => typeof(GeneralPage),
                     "brightness" => typeof(BrightnessPage),
                     "shortcuts" => typeof(ShortcutsPage),
+                    "profiles" => typeof(ProfilesPage),
                     _ => null,
                 };
                 if (page is not null) _settings!.Navigation.Navigate(page);
@@ -277,5 +317,35 @@ internal sealed class AppHost : IDisposable
         {
             Application.Current.Shutdown();
         }
+    }
+    /// <summary>Commandes CLI reçues par le pipe : exécutées sur les écrans et les files de l'app.</summary>
+    private sealed class AppCliHost : ICliHost
+    {
+        private readonly AppHost _app;
+        private readonly Dispatcher _dispatcher;
+
+        public AppCliHost(AppHost app, Dispatcher dispatcher)
+        {
+            _app = app;
+            _dispatcher = dispatcher;
+        }
+
+        public MonitorRegistry Registry => _app._registry;
+        public StateStore State => _app._state;
+        public CommandService Commands => _app._commands;
+        public AppConfig Config => _app._config.Current;
+        public bool NeedsRefresh => false;
+
+        public async Task<MonitorState> SwitchInputAsync(MonitorEntry monitor, byte input, CancellationToken ct)
+        {
+            var ok = await _dispatcher.InvokeAsync(() => _app._switcher.SwitchAsync(monitor, input)).Task.Unwrap().ConfigureAwait(false);
+            if (!ok) throw new DdcException("l'écran n'a pas accepté la commande");
+            return State.Get(monitor.Key);
+        }
+
+        public Task<ProfileResult> ApplyProfileAsync(string name, CancellationToken ct) =>
+            _dispatcher.InvokeAsync(() => _app._switcher.ApplyProfileAsync(name)).Task.Unwrap();
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

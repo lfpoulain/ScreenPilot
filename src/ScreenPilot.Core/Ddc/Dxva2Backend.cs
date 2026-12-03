@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Text;
 using ScreenPilot.Core.Monitors;
 using Serilog;
@@ -11,6 +11,7 @@ public sealed class Dxva2Backend : IDdcBackend
     private readonly ILogger _log;
     private readonly object _lock = new();
     private List<PhysicalMonitor> _current = new();
+    private readonly HashSet<nint> _retained = new();
 
     public Dxva2Backend(ILogger log)
     {
@@ -99,15 +100,35 @@ public sealed class Dxva2Backend : IDdcBackend
         return Encoding.ASCII.GetString(buffer).TrimEnd('\0');
     }
 
-    public void Dispose()
+    public void Retain(PhysicalMonitor monitor)
     {
-        lock (_lock) DestroyAll();
+        lock (_lock) _retained.Add(monitor.Handle);
     }
 
+    public void Release(PhysicalMonitor monitor)
+    {
+        lock (_lock)
+        {
+            if (_retained.Remove(monitor.Handle)) NativeMethods.DestroyPhysicalMonitor(monitor.Handle);
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            DestroyAll();
+            foreach (var handle in _retained) NativeMethods.DestroyPhysicalMonitor(handle);
+            _retained.Clear();
+        }
+    }
+
+    /// <summary>Détruit les handles de l'énumération précédente, sauf ceux protégés par <see cref="Retain"/>.</summary>
     private void DestroyAll()
     {
         foreach (var m in _current)
         {
+            if (_retained.Contains(m.Handle)) continue;
             if (!NativeMethods.DestroyPhysicalMonitor(m.Handle))
                 _log.Debug("DestroyPhysicalMonitor a échoué pour {Description}", m.Description);
         }

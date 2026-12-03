@@ -1,4 +1,4 @@
-using ScreenPilot.Core.Ddc;
+﻿using ScreenPilot.Core.Ddc;
 using ScreenPilot.Core.Monitors;
 using Serilog;
 
@@ -80,17 +80,38 @@ public sealed class CommandService
         if (announced.Count > 0 && !announced.Contains(input))
             _log.Information("{Monitor} : source 0x{Input:X2} non annoncée dans les capabilities, envoi quand même", monitor.Name, input);
 
+        var previous = _state.Get(monitor.Key).Input;
+        if (previous is null && !monitor.IsDetached)
+        {
+            // Source de départ inconnue (CLI, raccourci) : on la lit, c'est elle qui servira au retour.
+            try
+            {
+                previous = (byte)((await monitor.Queue.GetVcpAsync(VcpCodes.InputSource, ct).ConfigureAwait(false)).Current & 0xFF);
+            }
+            catch (DdcException)
+            {
+            }
+        }
         try
         {
             await monitor.Queue.SetVcpAsync(VcpCodes.InputSource, input, ct).ConfigureAwait(false);
         }
         catch (DdcException)
         {
-            _state.Update(monitor.Key, s => s with { Status = MonitorStatus.NoResponse });
+            if (monitor.IsDetached) _registry.NoteReturnResult(monitor, succeeded: false);
+            else _state.Update(monitor.Key, s => s with { Status = MonitorStatus.NoResponse });
             throw;
         }
 
-        _log.Information("{Monitor} : source -> 0x{Input:X2}", monitor.Name, input);
+        _log.Information("{Monitor} : source 0x{Previous:X2} -> 0x{Input:X2}", monitor.Name, previous, input);
+        if (monitor.IsDetached)
+        {
+            // Retour demandé : l'écran réapparaîtra à la prochaine énumération (WM_DISPLAYCHANGE).
+            _registry.NoteReturnResult(monitor, succeeded: true);
+            return _state.Update(monitor.Key, s => s with { Input = input, InputRaw = input });
+        }
+
+        _registry.NoteInputSwitch(monitor, previous);
         return _state.Update(monitor.Key, s => s with { Status = MonitorStatus.Ok, Input = input, InputRaw = input });
     }
 

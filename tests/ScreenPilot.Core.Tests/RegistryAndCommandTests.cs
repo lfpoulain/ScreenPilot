@@ -1,4 +1,4 @@
-using ScreenPilot.Core.Commands;
+﻿using ScreenPilot.Core.Commands;
 using ScreenPilot.Core.Ddc;
 using ScreenPilot.Core.Monitors;
 using Serilog;
@@ -171,7 +171,7 @@ public sealed class RegistryAndCommandTests : IDisposable
     }
 
     [Fact]
-    public async Task Monitor_that_disappears_after_input_switch_is_gone_on_next_refresh()
+    public async Task Monitor_that_disappears_after_input_switch_is_kept_detached_at_the_end()
     {
         var backend = FastDefault();
         var (registry, commands, _) = Create(backend);
@@ -182,8 +182,11 @@ public sealed class RegistryAndCommandTests : IDisposable
 
             await registry.RefreshAsync();
 
-            Assert.Equal(2, registry.Monitors.Count);
-            Assert.DoesNotContain(registry.Monitors, m => m.Name == "LG HDR 4K");
+            Assert.Equal(3, registry.Monitors.Count);
+            Assert.Equal(2, registry.Monitors.Count(m => !m.IsDetached));
+            Assert.Equal("LG HDR 4K", registry.Monitors[^1].Name);
+            Assert.True(registry.Monitors[^1].IsDetached);
+            Assert.Equal(2, registry.Monitors[^1].Index);
         }
     }
 

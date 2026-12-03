@@ -8,12 +8,13 @@ public partial class SettingsWindow : FluentWindow
 {
     private readonly MonitorsSettingsViewModel _monitors;
 
-    internal SettingsWindow(MonitorsSettingsViewModel monitors, BrightnessSettingsViewModel brightness, ShortcutsSettingsViewModel shortcuts, GeneralSettingsViewModel general)
+    internal SettingsWindow(MonitorsSettingsViewModel monitors, BrightnessSettingsViewModel brightness, ProfilesSettingsViewModel profiles,
+        ShortcutsSettingsViewModel shortcuts, GeneralSettingsViewModel general)
     {
         InitializeComponent();
         _monitors = monitors;
 
-        var pages = new PageProvider(new MonitorsPage(monitors), new BrightnessPage(brightness), new ShortcutsPage(shortcuts), new GeneralPage(general));
+        var pages = new PageProvider(new MonitorsPage(monitors), new BrightnessPage(brightness), new ProfilesPage(profiles), new ShortcutsPage(shortcuts), new GeneralPage(general));
         Navigation.SetServiceProvider(pages);
         Loaded += (_, _) => Navigation.Navigate(typeof(MonitorsPage));
         Closing += (_, _) =>

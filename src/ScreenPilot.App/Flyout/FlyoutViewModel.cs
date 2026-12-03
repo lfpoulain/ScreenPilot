@@ -14,6 +14,8 @@ public sealed class FlyoutViewModel : ObservableObject
     private readonly CommandService _commands;
     private readonly ConfigStore _config;
     private readonly BrightnessController _brightness;
+    private readonly Func<MonitorEntry, byte, Task<bool>> _switchInput;
+    private readonly Action<string> _applyProfile;
     private readonly ILogger _log;
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _allSnapshotReset;
@@ -27,13 +29,18 @@ public sealed class FlyoutViewModel : ObservableObject
     private bool _applyingAll;
     private DateTime _lastAllChange = DateTime.MinValue;
 
-    public FlyoutViewModel(MonitorRegistry registry, CommandService commands, BrightnessController brightness, StateStore state, ConfigStore config, ILogger log, Dispatcher dispatcher)
+    public FlyoutViewModel(MonitorRegistry registry, CommandService commands, BrightnessController brightness,
+        Func<MonitorEntry, byte, Task<bool>> switchInput, Action<string> applyProfile,
+        StateStore state, ConfigStore config, ILogger log, Dispatcher dispatcher)
     {
         _brightness = brightness;
+        _switchInput = switchInput;
+        _applyProfile = applyProfile;
         _registry = registry;
         _commands = commands;
         _config = config;
         _linkProportional = config.Current.Flyout.Proportional;
+        RebuildProfiles();
         _log = log.ForContext<FlyoutViewModel>();
         _dispatcher = dispatcher;
         _allSnapshotReset = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = TimeSpan.FromSeconds(1) };
@@ -55,6 +62,7 @@ public sealed class FlyoutViewModel : ObservableObject
             void Apply()
             {
                 foreach (var card in Monitors) card.OnConfigChanged();
+                RebuildProfiles();
                 Set(ref _linkProportional, c.Flyout.Proportional, nameof(LinkProportional));
             }
 
@@ -64,6 +72,19 @@ public sealed class FlyoutViewModel : ObservableObject
     }
 
     public ObservableCollection<MonitorCardViewModel> Monitors { get; } = new();
+
+    /// <summary>Profils activables d'un clic depuis le flyout.</summary>
+    public ObservableCollection<ProfileChipViewModel> Profiles { get; } = new();
+
+    public bool HasProfiles => Profiles.Count > 0;
+
+    public void RebuildProfiles()
+    {
+        Profiles.Clear();
+        foreach (var name in _config.Current.Profiles.Keys.OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase))
+            Profiles.Add(new ProfileChipViewModel(name, () => _applyProfile(name)));
+        Raise(nameof(HasProfiles));
+    }
 
     public bool IsBusy
     {
@@ -157,7 +178,7 @@ public sealed class FlyoutViewModel : ObservableObject
         Monitors.Clear();
         foreach (var entry in _registry.Monitors)
         {
-            var card = new MonitorCardViewModel(entry, _commands, _brightness, _commands.State.Get(entry.Key), () => _config.Current, _log);
+            var card = new MonitorCardViewModel(entry, _commands, _brightness, _switchInput, _commands.State.Get(entry.Key), () => _config.Current, _log);
             card.UserChangedBrightness += OnCardChanged;
             Monitors.Add(card);
         }
@@ -218,4 +239,17 @@ public sealed class FlyoutViewModel : ObservableObject
             _applyingAll = false;
         }
     }
+}
+
+public sealed class ProfileChipViewModel
+{
+    public ProfileChipViewModel(string name, Action apply)
+    {
+        Name = name;
+        ApplyCommand = new RelayCommand(apply);
+    }
+
+    public string Name { get; }
+
+    public System.Windows.Input.ICommand ApplyCommand { get; }
 }

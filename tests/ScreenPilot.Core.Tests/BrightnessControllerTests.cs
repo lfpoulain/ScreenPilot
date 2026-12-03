@@ -1,4 +1,4 @@
-using ScreenPilot.Core.Commands;
+﻿using ScreenPilot.Core.Commands;
 using ScreenPilot.Core.Config;
 using ScreenPilot.Core.Ddc;
 using ScreenPilot.Core.Monitors;
@@ -28,7 +28,10 @@ public sealed class BrightnessControllerTests
             rig.Registry = new MonitorRegistry(rig.Backend, CapabilitiesCache.Disabled, state, Log);
             rig.Commands = new CommandService(rig.Registry, state, Log);
             rig.Controller = new BrightnessController(rig.Commands, () => rig.Config, Log, () => rig.Now);
-            rig.Controller.Feedback += rig.Feedback.Add;
+            rig.Controller.Feedback += f =>
+            {
+                lock (rig.Feedback) rig.Feedback.Add(f); // plusieurs écrans en parallèle
+            };
             await rig.Registry.RefreshAsync();
             return rig;
         }

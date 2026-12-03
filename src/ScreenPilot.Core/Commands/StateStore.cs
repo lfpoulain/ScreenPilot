@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using ScreenPilot.Core.Monitors;
 
 namespace ScreenPilot.Core.Commands;
@@ -13,6 +13,9 @@ public enum MonitorStatus
 
     /// <summary>L'écran parlait DDC mais n'a pas répondu après tous les essais.</summary>
     NoResponse,
+
+    /// <summary>Écran détaché : basculé sur une autre source et disparu de Windows (voir MonitorEntry.IsDetached).</summary>
+    OnOtherSource,
 }
 
 /// <summary>Dernier état connu d'un écran. <see cref="Input"/> est l'octet bas de <see cref="InputRaw"/>.</summary>

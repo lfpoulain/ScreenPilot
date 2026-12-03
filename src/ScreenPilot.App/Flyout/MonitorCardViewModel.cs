@@ -44,6 +44,7 @@ public sealed class MonitorCardViewModel : ObservableObject
     private readonly CommandService _commands;
     private readonly Func<AppConfig> _config;
     private readonly BrightnessController _controller;
+    private readonly Func<MonitorEntry, byte, Task<bool>> _switchInput;
     private readonly ILogger _log;
     private MonitorStatus _status;
     private int _brightness;
@@ -53,9 +54,12 @@ public sealed class MonitorCardViewModel : ObservableObject
     private DateTime _lastUserChange = DateTime.MinValue;
     private byte? _activeInput;
 
-    public MonitorCardViewModel(MonitorEntry entry, CommandService commands, BrightnessController brightness, MonitorState state, Func<AppConfig> config, ILogger log)
+    public MonitorCardViewModel(MonitorEntry entry, CommandService commands, BrightnessController brightness,
+        Func<MonitorEntry, byte, Task<bool>> switchInput, MonitorState state, Func<AppConfig> config, ILogger log)
     {
         _controller = brightness;
+        _switchInput = switchInput;
+        ReturnCommand = new RelayCommand(() => _ = ReturnAsync());
         _entry = entry;
         _commands = commands;
         _config = config;
@@ -81,8 +85,20 @@ public sealed class MonitorCardViewModel : ObservableObject
 
     public bool HasStatusText => StatusText is not null;
 
+    /// <summary>Écran détaché (sur une autre source) qu'on peut tenter de ramener sur ce PC.</summary>
+    public bool CanReturn => _entry.IsDetached && _entry.ReturnInput is not null;
+
+    public string ReturnLabel => _entry.ReturnInput is { } input
+        ? $"Revenir sur {DisplayNames.InputLabel(_config(), _entry.Key, input)}"
+        : "Revenir";
+
+    public ICommand ReturnCommand { get; }
+
     public string? StatusText => _status switch
     {
+        MonitorStatus.OnOtherSource when _entry.ReturnFailed =>
+            "Retour impossible depuis ce PC : l'écran n'écoute plus sur l'entrée qu'il a quittée. Revenez-y depuis son menu.",
+        MonitorStatus.OnOtherSource => "Sur une autre source.",
         MonitorStatus.Unknown => "Détection…",
         MonitorStatus.NoDdc => "Non pilotable : DDC/CI désactivé dans le menu de l'écran, ou bloqué par un adaptateur, un dock ou un hub.",
         MonitorStatus.NoResponse => "Sans réponse. Rafraîchir les écrans depuis le menu pour réessayer.",
@@ -167,6 +183,11 @@ public sealed class MonitorCardViewModel : ObservableObject
                 Raise(nameof(StatusText));
                 Raise(nameof(HasStatusText));
             }
+            else if (_status == MonitorStatus.OnOtherSource)
+            {
+                Raise(nameof(StatusText)); // ReturnFailed a pu changer
+            }
+            Raise(nameof(CanReturn));
 
             RebuildInputs();
 
@@ -208,19 +229,16 @@ public sealed class MonitorCardViewModel : ObservableObject
 
         _activeInput = code;
         MarkActive(code); // optimiste ; corrigé si l'écran ne répond pas
-        try
+        if (!await _switchInput(_entry, code) && previous is { } p)
         {
-            await _commands.SetInputAsync(_entry, code);
+            _activeInput = p;
+            MarkActive(p);
         }
-        catch (Exception ex) when (ex is DdcException or ObjectDisposedException)
-        {
-            _log.Information("Source 0x{Code:X2} non appliquée sur {Monitor} : {Error}", code, Name, ex.Message);
-            if (previous is { } p)
-            {
-                _activeInput = p;
-                MarkActive(p);
-            }
-        }
+    }
+
+    private async Task ReturnAsync()
+    {
+        if (_entry.ReturnInput is { } input) await _switchInput(_entry, input);
     }
 
     /// <summary>Noms ou sources modifiés dans les réglages.</summary>
