@@ -1,7 +1,8 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Windows.Input;
 using ScreenPilot.App.Infrastructure;
 using ScreenPilot.Core.Commands;
+using ScreenPilot.Core.Config;
 using ScreenPilot.Core.Ddc;
 using ScreenPilot.Core.Monitors;
 using Serilog;
@@ -12,16 +13,16 @@ public sealed class InputChipViewModel : ObservableObject
 {
     private bool _isActive;
 
-    public InputChipViewModel(byte code, Action<byte> select)
+    public InputChipViewModel(byte code, string label, Action<byte> select)
     {
         Code = code;
-        Label = InputSources.Display(code);
+        Label = label;
         SelectCommand = new RelayCommand(() => select(code));
     }
 
     public byte Code { get; }
 
-    /// <summary>Nom MCCS + code hexa tant que l'utilisateur n'a pas renommé la source (étape 3).</summary>
+    /// <summary>Nom choisi dans les réglages, sinon nom MCCS + code hexa.</summary>
     public string Label { get; }
 
     public ICommand SelectCommand { get; }
@@ -41,6 +42,7 @@ public sealed class MonitorCardViewModel : ObservableObject
 
     private readonly MonitorEntry _entry;
     private readonly CommandService _commands;
+    private readonly Func<AppConfig> _config;
     private readonly ILogger _log;
     private MonitorStatus _status;
     private int _brightness;
@@ -48,18 +50,20 @@ public sealed class MonitorCardViewModel : ObservableObject
     private bool _hasBrightness;
     private bool _applyingState;
     private DateTime _lastUserChange = DateTime.MinValue;
+    private byte? _activeInput;
 
-    public MonitorCardViewModel(MonitorEntry entry, CommandService commands, MonitorState state, ILogger log)
+    public MonitorCardViewModel(MonitorEntry entry, CommandService commands, MonitorState state, Func<AppConfig> config, ILogger log)
     {
         _entry = entry;
         _commands = commands;
+        _config = config;
         _log = log;
         ApplyState(state);
     }
 
     public MonitorKey Key => _entry.Key;
 
-    public string Name => _entry.Name;
+    public string Name => DisplayNames.MonitorName(_config(), _entry);
 
     public string KeyText => _entry.Key.ToString();
 
@@ -159,7 +163,7 @@ public sealed class MonitorCardViewModel : ObservableObject
                 Raise(nameof(HasStatusText));
             }
 
-            SyncAnnouncedInputs();
+            RebuildInputs();
 
             if (state.BrightnessMax is { } max && max > 0) BrightnessMax = max;
             if (state.Brightness is { } b && !IsUserAdjusting)
@@ -168,7 +172,11 @@ public sealed class MonitorCardViewModel : ObservableObject
                 HasBrightness = true;
             }
 
-            if (state.Input is { } input) MarkActive(input);
+            if (state.Input is { } input)
+            {
+                _activeInput = input;
+                MarkActive(input);
+            }
         }
         finally
         {
@@ -193,6 +201,7 @@ public sealed class MonitorCardViewModel : ObservableObject
         var previous = Inputs.FirstOrDefault(i => i.IsActive)?.Code;
         if (previous == code || !IsControllable) return;
 
+        _activeInput = code;
         MarkActive(code); // optimiste ; corrigé si l'écran ne répond pas
         try
         {
@@ -201,31 +210,47 @@ public sealed class MonitorCardViewModel : ObservableObject
         catch (Exception ex) when (ex is DdcException or ObjectDisposedException)
         {
             _log.Information("Source 0x{Code:X2} non appliquée sur {Monitor} : {Error}", code, Name, ex.Message);
-            if (previous is { } p) MarkActive(p);
+            if (previous is { } p)
+            {
+                _activeInput = p;
+                MarkActive(p);
+            }
         }
+    }
+
+    /// <summary>Noms ou sources modifiés dans les réglages.</summary>
+    public void OnConfigChanged()
+    {
+        Raise(nameof(Name));
+        RebuildInputs();
     }
 
     /// <summary>
-    /// Les capabilities peuvent arriver après la création de la carte (détection à la demande) :
-    /// les sources annoncées sont insérées dans l'ordre de l'écran, avant les éventuelles sources hors liste.
+    /// Sources visibles (annoncées puis manuelles, moins les masquées). Appelé aussi quand les capabilities
+    /// arrivent après la création de la carte (détection à la demande). Ne reconstruit que si la liste change.
     /// </summary>
-    private void SyncAnnouncedInputs()
+    private void RebuildInputs()
     {
-        var announced = _entry.Capabilities?.InputSources ?? Array.Empty<byte>();
-        for (var i = 0; i < announced.Count; i++)
-        {
-            if (Inputs.Any(c => c.Code == announced[i])) continue;
-            Inputs.Insert(Math.Min(i, Inputs.Count), new InputChipViewModel(announced[i], c => _ = SelectInputAsync(c)));
-        }
+        var wanted = DisplayNames.Inputs(_config(), _entry, includeHidden: false)
+            .Select(v => (v.Code, v.Label))
+            .ToList();
+        var current = Inputs.Select(i => (i.Code, i.Label)).ToList();
+        var extraActive = _activeInput is { } a && wanted.All(w => w.Code != a);
+        if (!extraActive && wanted.SequenceEqual(current)) return;
+        if (extraActive && wanted.SequenceEqual(current.Take(wanted.Count)) && current.Count == wanted.Count + 1) return;
+
+        Inputs.Clear();
+        foreach (var (code, label) in wanted) Inputs.Add(new InputChipViewModel(code, label, c => _ = SelectInputAsync(c)));
+        if (_activeInput is { } active) MarkActive(active);
         Raise(nameof(HasInputs));
     }
 
-    /// <summary>Une source active absente des capabilities (codes constructeur) obtient sa propre chip.</summary>
+    /// <summary>Une source active masquée ou absente des capabilities (codes constructeur) obtient sa propre chip.</summary>
     private void MarkActive(byte code)
     {
         if (Inputs.All(i => i.Code != code))
         {
-            Inputs.Add(new InputChipViewModel(code, c => _ = SelectInputAsync(c)));
+            Inputs.Add(new InputChipViewModel(code, DisplayNames.InputLabel(_config(), _entry.Key, code), c => _ = SelectInputAsync(c)));
             Raise(nameof(HasInputs));
         }
         foreach (var chip in Inputs) chip.IsActive = chip.Code == code;

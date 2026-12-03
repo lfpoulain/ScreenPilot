@@ -1,7 +1,8 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Windows.Threading;
 using ScreenPilot.App.Infrastructure;
 using ScreenPilot.Core.Commands;
+using ScreenPilot.Core.Config;
 using ScreenPilot.Core.Monitors;
 using Serilog;
 
@@ -11,6 +12,7 @@ public sealed class FlyoutViewModel : ObservableObject
 {
     private readonly MonitorRegistry _registry;
     private readonly CommandService _commands;
+    private readonly ConfigStore _config;
     private readonly ILogger _log;
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _allSnapshotReset;
@@ -24,10 +26,12 @@ public sealed class FlyoutViewModel : ObservableObject
     private bool _applyingAll;
     private DateTime _lastAllChange = DateTime.MinValue;
 
-    public FlyoutViewModel(MonitorRegistry registry, CommandService commands, StateStore state, ILogger log, Dispatcher dispatcher)
+    public FlyoutViewModel(MonitorRegistry registry, CommandService commands, StateStore state, ConfigStore config, ILogger log, Dispatcher dispatcher)
     {
         _registry = registry;
         _commands = commands;
+        _config = config;
+        _linkProportional = config.Current.Flyout.Proportional;
         _log = log.ForContext<FlyoutViewModel>();
         _dispatcher = dispatcher;
         _allSnapshotReset = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = TimeSpan.FromSeconds(1) };
@@ -42,6 +46,18 @@ public sealed class FlyoutViewModel : ObservableObject
         {
             if (_dispatcher.CheckAccess()) OnStateChanged(s);
             else _dispatcher.BeginInvoke(() => OnStateChanged(s));
+        };
+
+        config.Changed += c =>
+        {
+            void Apply()
+            {
+                foreach (var card in Monitors) card.OnConfigChanged();
+                Set(ref _linkProportional, c.Flyout.Proportional, nameof(LinkProportional));
+            }
+
+            if (_dispatcher.CheckAccess()) Apply();
+            else _dispatcher.BeginInvoke(Apply);
         };
     }
 
@@ -76,7 +92,11 @@ public sealed class FlyoutViewModel : ObservableObject
     public bool LinkProportional
     {
         get => _linkProportional;
-        set => Set(ref _linkProportional, value);
+        set
+        {
+            if (Set(ref _linkProportional, value) && _config.Current.Flyout.Proportional != value)
+                _config.Update(c => c.Flyout.Proportional = value);
+        }
     }
 
     public void OnOpened()
@@ -135,7 +155,7 @@ public sealed class FlyoutViewModel : ObservableObject
         Monitors.Clear();
         foreach (var entry in _registry.Monitors)
         {
-            var card = new MonitorCardViewModel(entry, _commands, _commands.State.Get(entry.Key), _log);
+            var card = new MonitorCardViewModel(entry, _commands, _commands.State.Get(entry.Key), () => _config.Current, _log);
             card.UserChangedBrightness += OnCardChanged;
             Monitors.Add(card);
         }

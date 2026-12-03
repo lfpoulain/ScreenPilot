@@ -81,10 +81,10 @@ public sealed class MonitorRegistry : IDisposable
     }
 
     /// <summary>
-    /// Trouve un écran par index (« 0 »), clé (« AUS-27A1-… ») ou nom/modèle, sans tenir compte de la casse.
-    /// Renvoie null si rien ne correspond ou si un nom désigne plusieurs écrans.
+    /// Trouve un écran par index (« 0 »), clé (« AUS-27A1-… »), nom choisi par l'utilisateur, puis nom EDID ou modèle,
+    /// sans tenir compte de la casse. Renvoie null si rien ne correspond ou si un nom désigne plusieurs écrans.
     /// </summary>
-    public MonitorEntry? Resolve(string query)
+    public MonitorEntry? Resolve(string query, Func<MonitorEntry, string?>? customName = null)
     {
         var q = query.Trim();
         var monitors = _monitors;
@@ -94,6 +94,13 @@ public sealed class MonitorRegistry : IDisposable
 
         var byKey = monitors.FirstOrDefault(m => string.Equals(m.Key.ToString(), q, StringComparison.OrdinalIgnoreCase));
         if (byKey is not null) return byKey;
+
+        if (customName is not null)
+        {
+            var byCustom = monitors.Where(m => string.Equals(customName(m), q, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (byCustom.Count == 1) return byCustom[0];
+            if (byCustom.Count > 1) return null;
+        }
 
         var byName = monitors.Where(m =>
                 string.Equals(m.Name, q, StringComparison.OrdinalIgnoreCase)

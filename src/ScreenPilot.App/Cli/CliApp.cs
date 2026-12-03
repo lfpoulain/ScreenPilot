@@ -1,8 +1,9 @@
-using System.CommandLine;
+﻿using System.CommandLine;
 using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using ScreenPilot.Core.Commands;
+using ScreenPilot.Core.Config;
 using ScreenPilot.Core.Ddc;
 using ScreenPilot.Core.Monitors;
 using Serilog;
@@ -110,7 +111,7 @@ internal static class CliApp
                     state = ctx.State.Get(m.Key);
                 }
             }
-            return MonitorReport.From(m, state);
+            return MonitorReport.From(m, state, ctx.Config);
         })).ConfigureAwait(false)).ToList();
 
         if (ctx.Json)
@@ -132,7 +133,7 @@ internal static class CliApp
             r.Key,
             r.Status == "ok" ? r.Input?.Label ?? "?" : StatusText(r.Status),
             r.Brightness is { } b ? $"{b}/{r.BrightnessMax}" : "-",
-            r.Inputs.Count > 0 ? string.Join(", ", r.Inputs.Select(i => i.Label)) : "-",
+            r.Inputs.Any(i => !i.Hidden) ? string.Join(", ", r.Inputs.Where(i => !i.Hidden).Select(i => i.Label)) : "-",
         }).ToList();
         WriteTable(new[] { "#", "Nom", "Clé", "Source", "Luminosité", "Sources dispo" }, table);
         return ExitOk;
@@ -140,20 +141,19 @@ internal static class CliApp
 
     private static async Task<int> InputAsync(CliContext ctx, string monitorQuery, string sourceText, CancellationToken ct)
     {
-        if (!InputSources.TryParse(sourceText, out var source))
+        if (ctx.Resolve(monitorQuery) is not { } monitor) return ExitMonitorNotFound;
+        if (!DisplayNames.TryResolveInput(ctx.Config, monitor.Key, sourceText, out var source))
         {
-            Console.Error.WriteLine($"Source invalide : « {sourceText} ». Attendu un nom (HDMI1, DP1…) ou un code hexa (0x11).");
+            Console.Error.WriteLine($"Source invalide : « {sourceText} ». Attendu un nom choisi dans les réglages, un nom MCCS (HDMI1, DP1…) ou un code hexa (0x11).");
             return ExitInvalidArgument;
         }
-
-        if (ctx.Resolve(monitorQuery) is not { } monitor) return ExitMonitorNotFound;
         if (await ctx.RequireDdcAsync(monitor, ct).ConfigureAwait(false) is { } refused) return refused;
 
         try
         {
             var state = await ctx.Commands.SetInputAsync(monitor, source, ct).ConfigureAwait(false);
-            if (ctx.Json) ctx.WriteJson(MonitorReport.From(monitor, state));
-            else Console.WriteLine($"{monitor.Name} -> {InputSources.Display(source)}");
+            if (ctx.Json) ctx.WriteJson(MonitorReport.From(monitor, state, ctx.Config));
+            else Console.WriteLine($"{ctx.NameOf(monitor)} -> {DisplayNames.InputLabel(ctx.Config, monitor.Key, source)}");
             return ExitOk;
         }
         catch (DdcException ex)
@@ -186,8 +186,8 @@ internal static class CliApp
             var state = valueText is null
                 ? await ctx.Commands.ReadStateAsync(monitor, ct).ConfigureAwait(false)
                 : await ctx.Commands.SetBrightnessAsync(monitor, value, relative, ct).ConfigureAwait(false);
-            if (ctx.Json) ctx.WriteJson(MonitorReport.From(monitor, state));
-            else Console.WriteLine($"{monitor.Name} : luminosité {state.Brightness}/{state.BrightnessMax}");
+            if (ctx.Json) ctx.WriteJson(MonitorReport.From(monitor, state, ctx.Config));
+            else Console.WriteLine($"{ctx.NameOf(monitor)} : luminosité {state.Brightness}/{state.BrightnessMax}");
             return ExitOk;
         }
         catch (DdcException ex)
@@ -207,7 +207,7 @@ internal static class CliApp
             {
                 ctx.WriteJson(new
                 {
-                    monitor = monitor.Name,
+                    monitor = ctx.NameOf(monitor),
                     key = monitor.Key.ToString(),
                     model = caps.Model,
                     mccsVersion = caps.MccsVersion,
@@ -244,11 +244,14 @@ internal static class CliApp
             Console.WriteLine(string.Join("  ", row.Select((c, i) => c.PadRight(widths[i]))).TrimEnd());
     }
 
-    internal sealed record InputReport(string Code, string Name, string Label);
+    /// <param name="Name">Nom MCCS (« HDMI1 ») ou code hexa.</param>
+    /// <param name="Label">Nom affiché : nom choisi, sinon « HDMI1 (11) ».</param>
+    internal sealed record InputReport(string Code, string Name, string? CustomName, string Label, bool Hidden, bool Manual);
 
     internal sealed record MonitorReport(
         int Index,
         string Name,
+        string EdidName,
         string Key,
         string? Model,
         string Status,
@@ -258,20 +261,31 @@ internal static class CliApp
         int? BrightnessMax,
         IReadOnlyList<InputReport> Inputs)
     {
-        public static MonitorReport From(MonitorEntry m, MonitorState s) => new(
-            m.Index,
-            m.Name,
-            m.Key.ToString(),
-            m.Capabilities?.Model,
-            JsonNamingPolicy.CamelCase.ConvertName(s.Status.ToString()),
-            s.Input is { } input ? Report(input) : null,
-            s.InputRaw is { } raw ? $"0x{raw:X2}" : null,
-            s.Brightness,
-            s.BrightnessMax,
-            (m.Capabilities?.InputSources ?? Array.Empty<byte>()).Select(Report).ToList());
+        public static MonitorReport From(MonitorEntry m, MonitorState s, AppConfig config)
+        {
+            var inputs = DisplayNames.Inputs(config, m, includeHidden: true).Select(Report).ToList();
+            InputReport? active = null;
+            if (s.Input is { } code)
+                active = inputs.FirstOrDefault(i => i.Code == InputSources.Hex(code))
+                    ?? new InputReport(InputSources.Hex(code), InputSources.DefaultName(code), null,
+                        DisplayNames.InputLabel(config, m.Key, code), false, false);
 
-        private static InputReport Report(byte code) =>
-            new(InputSources.Hex(code), InputSources.DefaultName(code), InputSources.Display(code));
+            return new MonitorReport(
+                m.Index,
+                DisplayNames.MonitorName(config, m),
+                m.Name,
+                m.Key.ToString(),
+                m.Capabilities?.Model,
+                JsonNamingPolicy.CamelCase.ConvertName(s.Status.ToString()),
+                active,
+                s.InputRaw is { } raw ? $"0x{raw:X2}" : null,
+                s.Brightness,
+                s.BrightnessMax,
+                inputs);
+        }
+
+        private static InputReport Report(InputView v) =>
+            new(InputSources.Hex(v.Code), InputSources.DefaultName(v.Code), v.CustomName, v.Label, v.Hidden, v.Manual);
     }
 
     private sealed class CliContext : IAsyncDisposable
@@ -286,6 +300,7 @@ internal static class CliApp
             var cache = fake ? CapabilitiesCache.Disabled : new CapabilitiesCache(CapabilitiesCache.DefaultDirectory);
             Registry = new MonitorRegistry(_backend, cache, State, log);
             Commands = new CommandService(Registry, State, log);
+            Config = new ConfigStore(AppPaths.ConfigPath, log).Load();
         }
 
         public bool Json { get; }
@@ -293,26 +308,31 @@ internal static class CliApp
         public MonitorRegistry Registry { get; }
         public CommandService Commands { get; }
 
+        /// <summary>Lue une fois : le CLI ne modifie jamais la config.</summary>
+        public AppConfig Config { get; }
+
+        public string NameOf(MonitorEntry monitor) => DisplayNames.MonitorName(Config, monitor);
+
         public MonitorEntry? Resolve(string query)
         {
-            var monitor = Registry.Resolve(query);
+            var monitor = Registry.Resolve(query, m => Config.Find(m.Key.ToString())?.Name);
             if (monitor is not null) return monitor;
 
             Console.Error.WriteLine($"Écran introuvable ou ambigu : « {query} ». Écrans disponibles :");
-            foreach (var m in Registry.Monitors) Console.Error.WriteLine($"  {m.Index}  {m.Name}  ({m.Key})");
+            foreach (var m in Registry.Monitors) Console.Error.WriteLine($"  {m.Index}  {NameOf(m)}  ({m.Key})");
             return null;
         }
 
         public async Task<int?> RequireDdcAsync(MonitorEntry monitor, CancellationToken ct)
         {
             if (await Registry.EnsureDetectedAsync(monitor, ct).ConfigureAwait(false) != MonitorStatus.NoDdc) return null;
-            Console.Error.WriteLine($"{monitor.Name} ne répond pas en DDC/CI (désactivé dans l'OSD ? adaptateur, dock ?).");
+            Console.Error.WriteLine($"{NameOf(monitor)} ne répond pas en DDC/CI (désactivé dans l'OSD ? adaptateur, dock ?).");
             return ExitNoDdcResponse;
         }
 
         public int DdcFailure(MonitorEntry monitor, DdcException ex)
         {
-            Console.Error.WriteLine($"{monitor.Name} : pas de réponse DDC ({ex.Message}).");
+            Console.Error.WriteLine($"{NameOf(monitor)} : pas de réponse DDC ({ex.Message}).");
             return ExitNoDdcResponse;
         }
 

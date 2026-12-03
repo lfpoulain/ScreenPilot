@@ -39,6 +39,23 @@ Une ligne par décision prise hors de la spec, la plus récente en bas.
 - `--render-flyout <png> [--theme light|dark]` (Debug uniquement) : rend le flyout hors écran pour vérifier la mise en page sans cliquer.
 - Menu clic droit réduit à : rafraîchir, ouvrir les logs, quitter. Profils et réglages arriveront avec leurs étapes.
 
+## Étape 3 – Réglages + config
+
+- Modèle de config complet dès maintenant (profils, raccourcis, luminosité, molette), conforme à l'exemple de la spec ; seuls les noms, sources et la bascule proportionnelle du flyout sont utilisés à cette étape.
+- Source en config : chaîne (« "Mac" ») si seul le nom est défini, objet sinon (`hidden`, `manual`). `manual` ajouté pour distinguer une source saisie à la main d'une source annoncée renommée. Les entrées sans effet (nom vide, visible, non manuelle) sont retirées à l'écriture.
+- Clés de source normalisées en hexa majuscule sur deux chiffres (`0x12`, `12`, `0c` → `12`, `0C`).
+- Config illisible : copiée en `config.invalide-<date>.json`, valeurs par défaut utilisées, rien d'écrasé avant la première modification.
+- Config d'une version plus récente (`schemaVersion` > 1) : lue, jamais réécrite (lecture seule signalée dans les réglages).
+- Fichier sans `schemaVersion` = version 0, migré en 1 et réécrit. Les migrations agissent sur le JSON brut, version par version.
+- Pas d'écriture tant que l'utilisateur ne modifie rien : le fichier n'est créé qu'à la première modification.
+- Saisie de nom enregistrée 400 ms après la dernière frappe (et à la fermeture de la fenêtre) ; cases et ajouts enregistrés tout de suite. Pas de bouton Enregistrer, comme dans les Paramètres de Windows.
+- Pas de rechargement si le JSON est modifié à la main pendant que l'app tourne : relancer l'app. Le CLI relit la config à chaque appel.
+- Le CLI ne modifie jamais la config. Résolution d'écran : index, clé, nom choisi, puis nom EDID ou modèle. Résolution de source : nom choisi, nom MCCS, puis code hexa.
+- Une source active masquée reste affichée (chip active) tant que l'écran est dessus.
+- « Lancer avec Windows » : valeur `ScreenPilot` sous `HKCU\…\Run` pointant vers l'exe courant ; le registre est la seule source de vérité. Si l'entrée vise un autre exe (app déplacée, build de dev), la page Général le signale.
+- Réglages : pages Écrans et Général. Bornes min/max de luminosité, raccourcis, profils, langue et API viendront avec leurs étapes. Pages fournies à la NavigationView par un `IServiceProvider` minimal, sans conteneur d'injection.
+- `SCREENPILOT_CONFIG` : chemin de config alternatif (tests, démos) ; `--render-settings` / `--render-general` (Debug) rendent les réglages dans un PNG.
+
 ## Matériel constaté sur le poste de dev
 
 - ASUS PA27A : clé `AUS-2760-<série>` (code produit 2760, pas 27A1), sources `0F 10 11 12 13`, source courante `0x0F` (max annoncé 0x14), luminosité 50/100. Lectures et écritures OK.

@@ -1,11 +1,11 @@
-using ScreenPilot.App.Cli;
+﻿using ScreenPilot.App.Cli;
 using Serilog;
 
 namespace ScreenPilot.App;
 
 /// <param name="FakeMonitors">Écrans simulés, pour lancer l'UI sans matériel.</param>
-/// <param name="RenderFlyoutPath">Debug uniquement : rend le flyout dans un PNG puis quitte.</param>
-internal sealed record AppOptions(bool FakeMonitors, string? RenderFlyoutPath, string? RenderTheme);
+/// <param name="RenderTarget">Debug uniquement : flyout, settings ou general, rendu dans <paramref name="RenderPath"/> puis fin.</param>
+internal sealed record AppOptions(bool FakeMonitors, string? RenderTarget, string? RenderPath, string? RenderTheme);
 
 internal static class Program
 {
@@ -40,8 +40,8 @@ internal static class Program
     private static int RunApp(AppOptions options)
     {
         var name = options.FakeMonitors ? "ScreenPilot.Fake" : "ScreenPilot";
-        using var instance = options.RenderFlyoutPath is null ? SingleInstance.TryAcquire(name) : null;
-        if (instance is null && options.RenderFlyoutPath is null)
+        using var instance = options.RenderTarget is null ? SingleInstance.TryAcquire(name) : null;
+        if (instance is null && options.RenderTarget is null)
         {
             Log.Information("Une instance tourne déjà : demande d'ouverture du flyout envoyée");
             return 0;
@@ -57,7 +57,8 @@ internal static class Program
     private static bool TryParseAppOptions(string[] args, out AppOptions options)
     {
         var fake = false;
-        string? render = null;
+        string? renderTarget = null;
+        string? renderPath = null;
         string? theme = null;
         for (var i = 0; i < args.Length; i++)
         {
@@ -67,8 +68,9 @@ internal static class Program
                     fake = true;
                     break;
 #if DEBUG
-                case "--render-flyout" when i + 1 < args.Length:
-                    render = args[++i];
+                case "--render-flyout" or "--render-settings" or "--render-general" when i + 1 < args.Length:
+                    renderTarget = args[i][9..];
+                    renderPath = args[++i];
                     break;
                 case "--theme" when i + 1 < args.Length:
                     theme = args[++i];
@@ -80,7 +82,7 @@ internal static class Program
             }
         }
 
-        options = new AppOptions(fake, render, theme);
+        options = new AppOptions(fake, renderTarget, renderPath, theme);
         return true;
     }
 }

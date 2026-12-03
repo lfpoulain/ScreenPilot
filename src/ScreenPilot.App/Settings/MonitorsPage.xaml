@@ -1,0 +1,148 @@
+<Page
+    x:Class="ScreenPilot.App.Settings.MonitorsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:local="clr-namespace:ScreenPilot.App.Settings"
+    mc:Ignorable="d"
+    d:DataContext="{d:DesignInstance Type=local:MonitorsSettingsViewModel}"
+    Title="Écrans">
+
+    <Page.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    </Page.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly">
+        <StackPanel Margin="32,8,32,32" MaxWidth="900">
+            <ui:TextBlock Margin="0,0,0,4" FontTypography="Title" Text="Écrans" />
+            <ui:TextBlock Margin="0,0,0,20" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                          Text="Nommez vos écrans et leurs sources ; ces noms servent dans le flyout, les profils et la ligne de commande. Les modifications sont enregistrées automatiquement." />
+
+            <ui:InfoBar Margin="0,0,0,16" IsClosable="False" Severity="Warning" IsOpen="{Binding IsReadOnly}"
+                        Title="Configuration en lecture seule"
+                        Message="Le fichier de configuration vient d'une version plus récente de ScreenPilot : vos modifications ne seront pas enregistrées." />
+
+            <ui:TextBlock Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Aucun écran détecté."
+                          Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}" />
+
+            <ItemsControl ItemsSource="{Binding Monitors}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type local:MonitorSettingsViewModel}">
+                        <ui:CardExpander Margin="0,0,0,8" IsExpanded="{Binding IsExpanded}">
+                            <ui:CardExpander.Icon>
+                                <ui:SymbolIcon Symbol="Desktop24" />
+                            </ui:CardExpander.Icon>
+                            <ui:CardExpander.Header>
+                                <StackPanel>
+                                    <ui:TextBlock FontTypography="BodyStrong" Text="{Binding Title}" />
+                                    <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Subtitle}" />
+                                </StackPanel>
+                            </ui:CardExpander.Header>
+
+                            <StackPanel Margin="4,4,4,4">
+                                <ui:InfoBar Margin="0,0,0,12" IsClosable="False" Severity="Informational"
+                                            IsOpen="{Binding HasStatusText}" Message="{Binding StatusText}" />
+
+                                <!-- Nom -->
+                                <ui:TextBlock FontTypography="BodyStrong" Text="Nom" />
+                                <ui:TextBox Margin="0,6,0,0" MaxWidth="420" HorizontalAlignment="Left" Width="420"
+                                            PlaceholderText="{Binding EdidName}" ClearButtonEnabled="True"
+                                            Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+
+                                <!-- Sources -->
+                                <StackPanel Visibility="{Binding IsDdc, Converter={StaticResource BoolToVisibility}}">
+                                    <ui:TextBlock Margin="0,20,0,2" FontTypography="BodyStrong" Text="Sources d'entrée" />
+                                    <ui:TextBlock Margin="0,0,0,8" FontTypography="Caption" TextWrapping="Wrap"
+                                                  Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                  Text="Décochez une source pour la masquer du flyout. Un nom vide garde le nom standard et son code." />
+
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="80" />
+                                            <ColumnDefinition Width="70" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="48" />
+                                        </Grid.ColumnDefinitions>
+                                        <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="Visible" />
+                                        <ui:TextBlock Grid.Column="1" FontTypography="Caption" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="Code" />
+                                        <ui:TextBlock Grid.Column="2" FontTypography="Caption" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="Nom" />
+                                    </Grid>
+
+                                    <ItemsControl ItemsSource="{Binding Inputs}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type local:InputSettingsViewModel}">
+                                                <Grid Margin="0,0,0,6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="80" />
+                                                        <ColumnDefinition Width="70" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="48" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <CheckBox VerticalAlignment="Center" MinWidth="0" IsChecked="{Binding Visible}"
+                                                              AutomationProperties.Name="{Binding CodeText, StringFormat=Source {0} visible}" />
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                        <ui:TextBlock FontFamily="Consolas" Text="{Binding CodeText}" />
+                                                        <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="manuelle"
+                                                                      Visibility="{Binding Manual, Converter={StaticResource BoolToVisibility}}" />
+                                                    </StackPanel>
+                                                    <ui:TextBox Grid.Column="2" MaxWidth="360" HorizontalAlignment="Stretch"
+                                                                PlaceholderText="{Binding DefaultName}" ClearButtonEnabled="True"
+                                                                Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+                                                    <ui:Button Grid.Column="3" Margin="8,0,0,0" Padding="6" Appearance="Transparent"
+                                                               ToolTip="Retirer cette source manuelle" Command="{Binding RemoveCommand}"
+                                                               Visibility="{Binding Manual, Converter={StaticResource BoolToVisibility}}">
+                                                        <ui:SymbolIcon Symbol="Delete24" />
+                                                    </ui:Button>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <ui:TextBlock Margin="0,14,0,6" FontTypography="Caption" TextWrapping="Wrap"
+                                                  Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                  Text="Source absente de la liste (codes non standard LG, Dell…) : ajoutez son code hexa." />
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:TextBox Width="180" PlaceholderText="Code hexa, ex. 1B"
+                                                    Text="{Binding NewManualCode, UpdateSourceTrigger=PropertyChanged}" />
+                                        <ui:Button Margin="8,0,0,0" Content="Ajouter" Command="{Binding AddManualCommand}">
+                                            <ui:Button.Icon>
+                                                <ui:SymbolIcon Symbol="Add24" />
+                                            </ui:Button.Icon>
+                                        </ui:Button>
+                                    </StackPanel>
+                                    <ui:TextBlock Margin="0,6,0,0" FontTypography="Caption" Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                                  Text="{Binding ManualError}"
+                                                  Visibility="{Binding HasManualError, Converter={StaticResource BoolToVisibility}}" />
+
+                                    <!-- Capabilities -->
+                                    <ui:TextBlock Margin="0,20,0,6" FontTypography="BodyStrong" Text="Capabilities (MCCS)" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:Button Content="Lire capabilities" Command="{Binding ReadCapabilitiesCommand}">
+                                            <ui:Button.Icon>
+                                                <ui:SymbolIcon Symbol="ArrowSync24" />
+                                            </ui:Button.Icon>
+                                        </ui:Button>
+                                        <ui:Button Margin="8,0,0,0" Content="Copier" Appearance="Secondary" Command="{Binding CopyCapabilitiesCommand}"
+                                                   Visibility="{Binding HasCapabilities, Converter={StaticResource BoolToVisibility}}">
+                                            <ui:Button.Icon>
+                                                <ui:SymbolIcon Symbol="Copy24" />
+                                            </ui:Button.Icon>
+                                        </ui:Button>
+                                        <ui:ProgressRing Margin="12,0,0,0" Width="18" Height="18" IsIndeterminate="True"
+                                                         Visibility="{Binding IsReadingCaps, Converter={StaticResource BoolToVisibility}}" />
+                                    </StackPanel>
+                                    <TextBox Margin="0,8,0,0" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12"
+                                             MaxHeight="140" VerticalScrollBarVisibility="Auto"
+                                             Text="{Binding Capabilities, Mode=OneWay}"
+                                             Visibility="{Binding HasCapabilities, Converter={StaticResource BoolToVisibility}}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </ui:CardExpander>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

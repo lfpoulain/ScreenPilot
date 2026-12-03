@@ -1,0 +1,72 @@
+<Page
+    x:Class="ScreenPilot.App.Settings.GeneralPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:local="clr-namespace:ScreenPilot.App.Settings"
+    mc:Ignorable="d"
+    d:DataContext="{d:DesignInstance Type=local:GeneralSettingsViewModel}"
+    Title="Général">
+
+    <Page.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    </Page.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="32,8,32,32" MaxWidth="900">
+            <ui:TextBlock Margin="0,0,0,20" FontTypography="Title" Text="Général" />
+
+            <ui:CardControl Margin="0,0,0,4">
+                <ui:CardControl.Icon>
+                    <ui:SymbolIcon Symbol="Rocket24" />
+                </ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <ui:TextBlock FontTypography="BodyStrong" Text="Lancer avec Windows" />
+                        <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                      Text="Démarre en silence dans la zone de notification à l'ouverture de session." />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch IsChecked="{Binding StartWithWindows}" AutomationProperties.Name="Lancer avec Windows" />
+            </ui:CardControl>
+            <ui:TextBlock Margin="4,0,0,4" FontTypography="Caption" Foreground="{DynamicResource SystemFillColorCautionBrush}" TextWrapping="Wrap"
+                          Text="L'entrée de démarrage vise un autre emplacement de ScreenPilot : désactivez puis réactivez pour la corriger."
+                          Visibility="{Binding StartupPointsElsewhere, Converter={StaticResource BoolToVisibility}}" />
+            <ui:TextBlock Margin="4,0,0,4" FontTypography="Caption" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap"
+                          Text="{Binding StartupError}"
+                          Visibility="{Binding HasStartupError, Converter={StaticResource BoolToVisibility}}" />
+
+            <ui:CardControl Margin="0,4,0,4">
+                <ui:CardControl.Icon>
+                    <ui:SymbolIcon Symbol="DocumentSettings20" />
+                </ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <ui:TextBlock FontTypography="BodyStrong" Text="Fichier de configuration" />
+                        <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding ConfigPath}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:Button Content="Ouvrir le dossier" Command="{Binding OpenConfigFolderCommand}" />
+            </ui:CardControl>
+
+            <ui:CardControl Margin="0,4,0,4">
+                <ui:CardControl.Icon>
+                    <ui:SymbolIcon Symbol="DocumentText24" />
+                </ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <ui:TextBlock FontTypography="BodyStrong" Text="Journaux" />
+                        <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                      Text="Chaque commande DDC y est tracée ; utile pour signaler un écran récalcitrant." />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:Button Content="Ouvrir le dossier" Command="{Binding OpenLogsCommand}" />
+            </ui:CardControl>
+
+            <ui:TextBlock Margin="4,20,0,0" FontTypography="Caption" Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                          Text="{Binding Version, StringFormat=ScreenPilot {0}}" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

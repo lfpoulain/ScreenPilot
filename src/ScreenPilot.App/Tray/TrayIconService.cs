@@ -13,9 +13,11 @@ internal sealed class TrayIconService : IDisposable
 {
     private readonly TaskbarIcon _icon;
 
-    public TrayIconService(Action toggleFlyout, Action refresh, Action openLogs, Action quit)
+    public TrayIconService(Action toggleFlyout, Action openSettings, Action refresh, Action openLogs, Action quit)
     {
         var menu = new ContextMenu();
+        menu.Items.Add(Item("Réglages…", SymbolRegular.Settings24, openSettings));
+        menu.Items.Add(new Separator());
         menu.Items.Add(Item("Rafraîchir les écrans", SymbolRegular.ArrowSync24, refresh));
         menu.Items.Add(Item("Ouvrir les logs", SymbolRegular.DocumentText24, openLogs));
         menu.Items.Add(new Separator());
