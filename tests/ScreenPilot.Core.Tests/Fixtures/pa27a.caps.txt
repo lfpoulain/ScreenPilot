@@ -1,0 +1,1 @@
+(prot(monitor) type(LCD)model(PA27A) cmds(01 02 03 07 0C F3) vcp(02 04 05 08 10 12 14(04 05 08) 16 18 1A 52 60(0F 10 11 12 13) 62 8D(01 02) AC AE B6 C6 C8 CC(01 02 03 04 05 06 07 08 09 0A 0C 0D 11 12 14 1A 1E 1F 23 30 31) D6(01 05) DF )mccs_ver(2.2)asset_eep(32)mpu(01)mswhql(1))

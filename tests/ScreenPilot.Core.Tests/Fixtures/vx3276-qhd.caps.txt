@@ -1,0 +1,1 @@
+(prot(monitor)type(LCD)model(RTK)cmds(01 02 03 07 0C E3 F3)vcp(02 04 05 06 08 0B 0C 10 12 14(01 08 06 05 04 0B)  16 18 1A 52 60(0F 10 11 12) 87 AC AE B2 B6 C6 C8 CA CC(03 04 0a 0c 05 01 06 07 16 09 02 0d) D6(01 04 05) DF FD FF)mswhql(1)asset_eep(40)mccs_ver(2.2))
