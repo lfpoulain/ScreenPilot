@@ -9,7 +9,8 @@ namespace ScreenPilot.App;
 /// <param name="FakeMonitors">Écrans simulés, pour lancer l'UI sans matériel.</param>
 /// <param name="RenderTarget">Debug uniquement : flyout, settings ou general, rendu dans <paramref name="RenderPath"/> puis fin.</param>
 /// <param name="Language">Debug uniquement : force la langue (fr, en) pour les rendus.</param>
-internal sealed record AppOptions(bool FakeMonitors, string? RenderTarget, string? RenderPath, string? RenderTheme, string? Language = null);
+/// <param name="OpenSettings">Debug uniquement : ouvre les réglages au démarrage (captures de la vraie fenêtre).</param>
+internal sealed record AppOptions(bool FakeMonitors, string? RenderTarget, string? RenderPath, string? RenderTheme, string? Language = null, bool OpenSettings = false);
 
 internal static class Program
 {
@@ -89,6 +90,7 @@ internal static class Program
         string? renderPath = null;
         string? theme = null;
         string? language = null;
+        var openSettings = false;
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i].ToLowerInvariant())
@@ -107,6 +109,9 @@ internal static class Program
                 case "--lang" when i + 1 < args.Length:
                     language = args[++i];
                     break;
+                case "--open-settings":
+                    openSettings = true;
+                    break;
 #endif
                 default:
                     options = null!;
@@ -114,7 +119,7 @@ internal static class Program
             }
         }
 
-        options = new AppOptions(fake, renderTarget, renderPath, theme, language);
+        options = new AppOptions(fake, renderTarget, renderPath, theme, language, openSettings);
         return true;
     }
 }

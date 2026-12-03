@@ -11,7 +11,7 @@
     MinHeight="460"
     WindowStartupLocation="CenterScreen"
     ExtendsContentIntoTitleBar="True"
-    WindowBackdropType="Mica"
+    WindowBackdropType="Acrylic"
     WindowCornerPreference="Round"
     Icon="pack://application:,,,/Assets/app.ico">
     <Grid>

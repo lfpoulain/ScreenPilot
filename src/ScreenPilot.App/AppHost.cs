@@ -143,6 +143,7 @@ internal sealed class AppHost : IDisposable
         _pipe.Start();
         _updates.Start();
         await RefreshAsync();
+        if (_options.OpenSettings) OpenSettings();
     }
 
     public void ShowFlyout() => _flyout.ShowFlyout();

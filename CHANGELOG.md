@@ -3,6 +3,13 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les
 versions suivent [SemVer](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+### Modifié
+
+- Réglages et fenêtre de retour automatique : même fond acrylique translucide
+  que le flyout et le sélecteur de profils.
+
 ## [1.0.0] – 2026-12-03
 
 Première version publique.

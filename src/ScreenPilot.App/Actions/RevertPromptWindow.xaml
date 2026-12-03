@@ -12,7 +12,7 @@
     ShowInTaskbar="True"
     WindowStartupLocation="Manual"
     ExtendsContentIntoTitleBar="True"
-    WindowBackdropType="Mica"
+    WindowBackdropType="Acrylic"
     WindowCornerPreference="Round"
     Icon="pack://application:,,,/Assets/app.ico">
     <StackPanel Margin="24,20,24,20">
