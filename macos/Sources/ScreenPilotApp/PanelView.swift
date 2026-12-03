@@ -117,6 +117,8 @@ struct MonitorCardView: View {
                 }
             case .unknown:
                 Text("Détection du DDC/CI…").font(.caption).foregroundStyle(.secondary)
+            case .onOtherSource:
+                Text("Sur une autre source.").font(.caption).foregroundStyle(.secondary)
             case .noDdc:
                 Text("DDC/CI indisponible : activez-le dans le menu de l'écran. Les docks et adaptateurs le bloquent souvent.")
                     .font(.caption)
