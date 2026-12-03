@@ -5,12 +5,25 @@ public struct ProfileStepResult: Equatable, Sendable {
     public let monitorName: String
     public let applied: Bool
     public let detail: String
+
+    public init(monitorKey: String, monitorName: String, applied: Bool, detail: String) {
+        self.monitorKey = monitorKey
+        self.monitorName = monitorName
+        self.applied = applied
+        self.detail = detail
+    }
 }
 
 public struct ProfileResult: Equatable, Sendable {
     public let profile: String
     public let found: Bool
     public let steps: [ProfileStepResult]
+
+    public init(profile: String, found: Bool, steps: [ProfileStepResult]) {
+        self.profile = profile
+        self.found = found
+        self.steps = steps
+    }
 
     public var allApplied: Bool { found && steps.allSatisfy(\.applied) }
     public var appliedCount: Int { steps.filter(\.applied).count }
