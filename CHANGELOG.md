@@ -3,6 +3,14 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les
 versions suivent [SemVer](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+### Corrigé
+
+- Slider « tous les écrans » en mode proportionnel : les écarts entre écrans
+  fondaient à chaque geste jusqu’à disparaître. Les proportions sont désormais
+  gardées, même en passant par 0 ou 100 %, jusqu’au réglage d’un écran à part.
+
 ## [1.0.1] – 2026-12-03
 
 ### Modifié

@@ -18,8 +18,11 @@ public sealed class FlyoutViewModel : ObservableObject
     private readonly Action<string> _applyProfile;
     private readonly ILogger _log;
     private readonly Dispatcher _dispatcher;
-    private readonly DispatcherTimer _allSnapshotReset;
-    private Dictionary<MonitorCardViewModel, double>? _allSnapshot;
+    private readonly ProportionalLink<MonitorCardViewModel> _link = new();
+
+    /// <summary>Dernières cibles du slider commun : un écart ensuite vient d'ailleurs (raccourci, profil…).</summary>
+    private readonly Dictionary<MonitorCardViewModel, double> _allTargets = new();
+    private bool _settingFromAll;
     private double _allBrightness;
     private bool _linkProportional;
     private bool _isBusy;
@@ -46,12 +49,6 @@ public sealed class FlyoutViewModel : ObservableObject
         RebuildProfiles();
         _log = log.ForContext<FlyoutViewModel>();
         _dispatcher = dispatcher;
-        _allSnapshotReset = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = TimeSpan.FromSeconds(1) };
-        _allSnapshotReset.Tick += (_, _) =>
-        {
-            _allSnapshotReset.Stop();
-            _allSnapshot = null;
-        };
 
         // Le StateStore publie depuis les threads DDC : on repasse sur le thread UI.
         state.Changed += s =>
@@ -124,8 +121,9 @@ public sealed class FlyoutViewModel : ObservableObject
         get => _linkProportional;
         set
         {
-            if (Set(ref _linkProportional, value) && _config.Current.Flyout.Proportional != value)
-                _config.Update(c => c.Flyout.Proportional = value);
+            if (!Set(ref _linkProportional, value)) return;
+            ResetLink();
+            if (_config.Current.Flyout.Proportional != value) _config.Update(c => c.Flyout.Proportional = value);
         }
     }
 
@@ -189,7 +187,7 @@ public sealed class FlyoutViewModel : ObservableObject
             card.UserChangedBrightness += OnCardChanged;
             Monitors.Add(card);
         }
-        _allSnapshot = null;
+        ResetLink();
         Raise(nameof(ShowAllSlider));
         Raise(nameof(IsEmpty));
     }
@@ -200,39 +198,60 @@ public sealed class FlyoutViewModel : ObservableObject
         if (card is null) return;
         card.ApplyState(state);
         Raise(nameof(ShowAllSlider));
+
+        // Luminosité changée hors du slider commun (raccourci, molette, profil, autre app) : nouvelles proportions.
+        // Pendant le geste et juste après, les écritures fusionnées publient des valeurs intermédiaires.
+        if (_link.IsActive && DateTime.UtcNow - _lastAllChange > TimeSpan.FromSeconds(2)
+            && (!_allTargets.TryGetValue(card, out var target) || Math.Abs(card.BrightnessPercent - target) > 1.5))
+            ResetLink();
         UpdateAllFromCards();
     }
 
-    private void OnCardChanged(MonitorCardViewModel card) => UpdateAllFromCards();
+    private void OnCardChanged(MonitorCardViewModel card)
+    {
+        if (_settingFromAll) return;
+        ResetLink();
+        UpdateAllFromCards();
+    }
+
+    private void ResetLink()
+    {
+        _link.Reset();
+        _allTargets.Clear();
+    }
 
     private void ApplyAll(double percent)
     {
         var cards = Monitors.Where(m => m.IsControllable && m.HasBrightness).ToList();
         if (cards.Count == 0) return;
 
-        if (!LinkProportional)
-        {
-            foreach (var card in cards) card.SetPercent(percent);
-            return;
-        }
+        var targets = LinkProportional
+            ? _link.Targets(cards.ToDictionary(c => c, c => c.BrightnessPercent), percent)
+            : cards.ToDictionary(c => c, _ => percent);
 
-        // Proportionnel : instantané des pourcentages au début du geste, remis à zéro après 1 s sans mouvement.
-        _allSnapshot ??= cards.ToDictionary(c => c, c => c.BrightnessPercent);
-        _allSnapshotReset.Stop();
-        _allSnapshotReset.Start();
-        var reference = _allSnapshot.Values.Average();
-        foreach (var card in cards)
+        _settingFromAll = true;
+        try
         {
-            var start = _allSnapshot.TryGetValue(card, out var s) ? s : reference;
-            var target = reference <= 0 ? percent : start * percent / reference;
-            card.SetPercent(Math.Clamp(target, 0, 100));
+            foreach (var (card, target) in targets)
+            {
+                card.SetPercent(target);
+                _allTargets[card] = card.BrightnessPercent;
+            }
+        }
+        finally
+        {
+            _settingFromAll = false;
         }
     }
 
-    /// <summary>Le slider commun affiche la moyenne des écrans, sauf pendant que l'utilisateur le manipule.</summary>
+    /// <summary>
+    /// Le slider commun affiche la moyenne des écrans, sauf pendant que l'utilisateur le manipule et tant que
+    /// des proportions sont mémorisées (près de 0 ou 100 %, la moyenne ne correspond plus à sa position).
+    /// </summary>
     private void UpdateAllFromCards()
     {
         if (DateTime.UtcNow - _lastAllChange < TimeSpan.FromSeconds(1)) return;
+        if (LinkProportional && _link.IsActive) return;
         var cards = Monitors.Where(m => m.IsControllable && m.HasBrightness).ToList();
         if (cards.Count == 0) return;
 
