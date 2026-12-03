@@ -12,6 +12,19 @@ public static class Migrations
     internal static IReadOnlyDictionary<int, Action<JsonObject>> Steps { get; } = new Dictionary<int, Action<JsonObject>>
     {
         [0] = _ => { },
+
+        // 1 → 2 : raccourcis de luminosité par défaut, sans écraser une combinaison déjà utilisée.
+        [1] = root =>
+        {
+            if (root["hotkeys"] is not JsonObject hotkeys)
+            {
+                hotkeys = new JsonObject();
+                root["hotkeys"] = hotkeys;
+            }
+            var used = hotkeys.Select(kv => kv.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var (combo, command) in AppConfig.DefaultHotkeys)
+                if (!used.Contains(combo)) hotkeys[combo] = command;
+        },
     };
 
     public static int ReadVersion(JsonObject root) =>

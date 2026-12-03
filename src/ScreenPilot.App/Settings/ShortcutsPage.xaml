@@ -1,0 +1,94 @@
+﻿<Page
+    x:Class="ScreenPilot.App.Settings.ShortcutsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:local="clr-namespace:ScreenPilot.App.Settings"
+    mc:Ignorable="d"
+    d:DataContext="{d:DesignInstance Type=local:ShortcutsSettingsViewModel}"
+    x:Name="Root"
+    Title="Raccourcis">
+
+    <Page.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <local:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility" />
+    </Page.Resources>
+
+    <StackPanel Margin="32,8,32,32" MaxWidth="980">
+        <ui:TextBlock Margin="0,0,0,4" FontTypography="Title" Text="Raccourcis" />
+        <ui:TextBlock Margin="0,0,0,16" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                      Text="Raccourcis globaux, actifs dans toutes les applications. Cliquez dans un champ puis appuyez sur la combinaison voulue (Retour arrière pour effacer). Les raccourcis de source et de profil arrivent avec les profils." />
+
+        <Grid Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="210" />
+                <ColumnDefinition Width="200" />
+                <ColumnDefinition Width="*" MinWidth="150" />
+                <ColumnDefinition Width="44" />
+            </Grid.ColumnDefinitions>
+            <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="Combinaison" />
+            <ui:TextBlock Grid.Column="1" FontTypography="Caption" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="Action" />
+            <ui:TextBlock Grid.Column="2" FontTypography="Caption" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="Écran" />
+        </Grid>
+
+        <ItemsControl ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type local:ShortcutRowViewModel}">
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="210" />
+                            <ColumnDefinition Width="200" />
+                            <ColumnDefinition Width="*" MinWidth="150" />
+                            <ColumnDefinition Width="44" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <ui:TextBox Margin="0,0,8,0" IsReadOnly="True" IsReadOnlyCaretVisible="False" ClearButtonEnabled="False"
+                                    PlaceholderText="Appuyez sur une combinaison" Text="{Binding Combo, Mode=OneWay}"
+                                    PreviewKeyDown="Combo_PreviewKeyDown" GotKeyboardFocus="Combo_GotFocus" LostKeyboardFocus="Combo_LostFocus"
+                                    AutomationProperties.Name="Combinaison du raccourci" />
+
+                        <ComboBox Grid.Column="1" Margin="0,0,8,0" Visibility="{Binding IsBrightness, Converter={StaticResource BoolToVisibility}}"
+                                  ItemsSource="{Binding DataContext.ActionChoices, ElementName=Root}" SelectedItem="{Binding Action}" DisplayMemberPath="Label"
+                                  AutomationProperties.Name="Action" />
+                        <ComboBox Grid.Column="2" Margin="0,0,8,0" Visibility="{Binding IsBrightness, Converter={StaticResource BoolToVisibility}}"
+                                  ItemsSource="{Binding DataContext.MonitorChoices, ElementName=Root}" SelectedItem="{Binding Monitor}" DisplayMemberPath="Label"
+                                  AutomationProperties.Name="Écran" />
+                        <ui:TextBlock Grid.Column="1" Grid.ColumnSpan="2" VerticalAlignment="Center" FontFamily="Consolas"
+                                      Text="{Binding OtherCommand}" TextTrimming="CharacterEllipsis"
+                                      Visibility="{Binding IsBrightness, Converter={StaticResource InverseBoolToVisibility}}" />
+
+                        <ui:TextBlock Grid.Row="1" Grid.ColumnSpan="3" Margin="2,4,0,0" FontTypography="Caption" TextWrapping="Wrap" Text="{Binding StatusText}">
+                            <ui:TextBlock.Style>
+                                <Style TargetType="ui:TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsProblem}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:TextBlock.Style>
+                        </ui:TextBlock>
+
+                        <ui:Button Grid.Column="3" Margin="4,0,0,0" Padding="6" VerticalAlignment="Center" Appearance="Transparent" ToolTip="Supprimer ce raccourci" Command="{Binding RemoveCommand}">
+                            <ui:SymbolIcon Symbol="Delete24" />
+                        </ui:Button>
+                    </Grid>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
+            <ui:Button Content="Ajouter un raccourci" Command="{Binding AddCommand}">
+                <ui:Button.Icon><ui:SymbolIcon Symbol="Add24" /></ui:Button.Icon>
+            </ui:Button>
+            <ui:Button Margin="8,0,0,0" Appearance="Secondary" Content="Rétablir les raccourcis par défaut" Command="{Binding RestoreDefaultsCommand}" />
+        </StackPanel>
+    </StackPanel>
+</Page>

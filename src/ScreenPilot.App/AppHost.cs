@@ -5,6 +5,8 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ScreenPilot.App.Flyout;
 using ScreenPilot.App.Infrastructure;
+using ScreenPilot.App.Input;
+using ScreenPilot.App.Osd;
 using ScreenPilot.App.Settings;
 using ScreenPilot.App.Tray;
 using ScreenPilot.Core.Commands;
@@ -31,8 +33,15 @@ internal sealed class AppHost : IDisposable
     private readonly TrayIconService _tray;
     private readonly DisplayWatcher _watcher;
     private readonly IdleTrimmer _trimmer;
+    private readonly CommandService _commands;
+    private readonly BrightnessController _brightness;
+    private readonly OsdService _osd;
+    private readonly HotkeyManager _hotkeys;
+    private readonly WheelHook _wheel;
     private SettingsWindow? _settings;
     private MonitorsSettingsViewModel? _settingsMonitors;
+    private BrightnessSettingsViewModel? _settingsBrightness;
+    private ShortcutsSettingsViewModel? _settingsShortcuts;
 
     public AppHost(AppOptions options, ILogger log)
     {
@@ -43,11 +52,22 @@ internal sealed class AppHost : IDisposable
         _state = new StateStore();
         var cache = options.FakeMonitors ? CapabilitiesCache.Disabled : new CapabilitiesCache(CapabilitiesCache.DefaultDirectory);
         _registry = new MonitorRegistry(_backend, cache, _state, log);
-        var commands = new CommandService(_registry, _state, log);
+        _commands = new CommandService(_registry, _state, log);
         _config = new ConfigStore(AppPaths.ConfigPath, log);
         _config.Load();
 
-        _flyoutVm = new FlyoutViewModel(_registry, commands, _state, _config, log, Dispatcher.CurrentDispatcher);
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        _brightness = new BrightnessController(_commands, () => _config.Current, log);
+        _osd = new OsdService();
+        _brightness.Feedback += f => dispatcher.BeginInvoke(() => _osd.Show(f));
+
+        _hotkeys = new HotkeyManager(log);
+        _hotkeys.Pressed += OnHotkey;
+        _wheel = new WheelHook(dispatcher, log);
+        _wheel.Notch += OnWheel;
+        _config.Changed += _ => dispatcher.BeginInvoke(ApplyInputSettings);
+
+        _flyoutVm = new FlyoutViewModel(_registry, _commands, _brightness, _state, _config, log, dispatcher);
         _flyout = new FlyoutWindow(_flyoutVm);
         _tray = new TrayIconService(
             toggleFlyout: () => _flyout.Toggle(),
@@ -55,6 +75,7 @@ internal sealed class AppHost : IDisposable
             refresh: () => _ = RefreshAsync(),
             openLogs: OpenLogs,
             quit: () => Application.Current.Shutdown());
+        _tray.Hovered += () => _wheel.SetTrayRect(_tray.GetIconRect());
 
         _trimmer = new IdleTrimmer(TimeSpan.FromSeconds(5));
         _flyout.FlyoutOpened += _trimmer.Cancel;
@@ -82,6 +103,7 @@ internal sealed class AppHost : IDisposable
         }
 
         _tray.Show();
+        ApplyInputSettings();
         await RefreshAsync();
     }
 
@@ -94,11 +116,15 @@ internal sealed class AppHost : IDisposable
         {
             _settingsMonitors = new MonitorsSettingsViewModel(_registry, _state, _config, _rootLog);
             _settingsMonitors.Reload();
-            _settings = new SettingsWindow(_settingsMonitors, new GeneralSettingsViewModel(_config, _rootLog));
+            _settingsBrightness = new BrightnessSettingsViewModel(_config, _registry);
+            _settingsShortcuts = new ShortcutsSettingsViewModel(_config, _registry, _hotkeys);
+            _settings = new SettingsWindow(_settingsMonitors, _settingsBrightness, _settingsShortcuts, new GeneralSettingsViewModel(_config, _rootLog));
             _settings.Closed += (_, _) =>
             {
                 _settings = null;
                 _settingsMonitors = null;
+                _settingsBrightness = null;
+                _settingsShortcuts = null;
                 ScheduleTrimIfIdle();
             };
         }
@@ -110,6 +136,9 @@ internal sealed class AppHost : IDisposable
 
     public void Dispose()
     {
+        _wheel.Dispose();
+        _hotkeys.Dispose();
+        _osd.Dispose();
         _watcher.Dispose();
         _tray.Dispose();
         _settings?.Close();
@@ -120,9 +149,52 @@ internal sealed class AppHost : IDisposable
 
     private async Task RefreshAsync()
     {
+        _osd.Reset();
+        _wheel.SetTrayRect(null); // l'icône a pu bouger (barre des tâches sur un autre écran)
         await _flyoutVm.RefreshAsync();
         _settingsMonitors?.Reload();
+        _settingsBrightness?.Reload();
+        _settingsShortcuts?.Reload();
         ScheduleTrimIfIdle();
+    }
+
+    /// <summary>Raccourcis, molette globale et molette sur l'icône, depuis la config courante.</summary>
+    private void ApplyInputSettings()
+    {
+        var config = _config.Current;
+        _hotkeys.Apply(config.Hotkeys);
+        var wheel = config.Brightness.Wheel;
+        var modifiers = HotkeyCombo.TryParse(wheel.Modifiers + "+F13", out var combo) ? combo.Modifiers : System.Windows.Input.ModifierKeys.None;
+        _wheel.Configure(wheel.Enabled, modifiers, wheel.TrayIcon);
+    }
+
+    private void OnHotkey(string combo, string command)
+    {
+        switch (HotkeyCommandParser.Parse(command))
+        {
+            case BrightnessAction b:
+                Adjust(BrightnessTargets.Resolve(_registry, _state, _config.Current, b.Monitor), b.Sign, b.Step, b.Amount);
+                break;
+            default:
+                _log.Information("Raccourci {Combo} : « {Command} » sera géré à l'étape 5 (sources et profils)", combo, command);
+                break;
+        }
+    }
+
+    private void OnWheel(WheelNotch notch)
+    {
+        var targets = BrightnessTargets.Resolve(_registry, _state, _config.Current, null, (notch.X, notch.Y));
+        Adjust(targets, notch.Sign, notch.Fine ? StepKind.Fine : StepKind.Normal, 0);
+    }
+
+    private void Adjust(IReadOnlyList<MonitorEntry> targets, int sign, StepKind step, int amount)
+    {
+        if (targets.Count == 0)
+        {
+            _log.Debug("Luminosité : aucun écran pilotable visé");
+            return;
+        }
+        _ = _brightness.AdjustAsync(targets, sign, step, amount);
     }
 
     private void ScheduleTrimIfIdle()
@@ -166,7 +238,14 @@ internal sealed class AppHost : IDisposable
                 window.Left = -10000;
                 window.Top = -10000;
                 await Task.Delay(300);
-                if (target == "general") _settings!.Navigation.Navigate(typeof(GeneralPage));
+                var page = target switch
+                {
+                    "general" => typeof(GeneralPage),
+                    "brightness" => typeof(BrightnessPage),
+                    "shortcuts" => typeof(ShortcutsPage),
+                    _ => null,
+                };
+                if (page is not null) _settings!.Navigation.Navigate(page);
             }
 
             await Task.Delay(500);

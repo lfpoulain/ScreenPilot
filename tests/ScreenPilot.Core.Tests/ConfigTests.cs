@@ -1,4 +1,4 @@
-using System.Text.Json.Nodes;
+﻿using System.Text.Json.Nodes;
 using ScreenPilot.Core.Commands;
 using ScreenPilot.Core.Config;
 using ScreenPilot.Core.Ddc;
@@ -83,6 +83,31 @@ public sealed class ConfigTests : IDisposable
     }
 
     [Fact]
+    public void Migration_to_v2_adds_default_brightness_hotkeys_without_overwriting()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(ConfigPath, """{ "schemaVersion": 1, "hotkeys": { "Ctrl+Alt+Up": "profile Jour" } }""");
+
+        var config = new ConfigStore(ConfigPath, Log).Load();
+
+        Assert.Equal("profile Jour", config.Hotkeys["Ctrl+Alt+Up"]);
+        Assert.Equal("brightness -step", config.Hotkeys["Ctrl+Alt+Down"]);
+        Assert.Equal("brightness +fineStep", config.Hotkeys["Ctrl+Alt+Shift+Up"]);
+        Assert.Equal(4, config.Hotkeys.Count);
+    }
+
+    [Fact]
+    public void Hotkeys_removed_by_the_user_stay_removed()
+    {
+        var store = new ConfigStore(ConfigPath, Log);
+        Assert.Equal(4, store.Load().Hotkeys.Count);
+
+        store.Update(c => c.Hotkeys.Clear());
+
+        Assert.Empty(new ConfigStore(ConfigPath, Log).Load().Hotkeys);
+    }
+
+    [Fact]
     public void Update_writes_atomically_and_round_trips_compact_inputs()
     {
         var store = new ConfigStore(ConfigPath, Log);
@@ -163,7 +188,7 @@ public sealed class ConfigTests : IDisposable
         var config = new ConfigStore(ConfigPath, Log).Load();
 
         Assert.Equal("Ancien", config.Find("K-1-1")!.Name);
-        Assert.Equal(1, JsonNode.Parse(File.ReadAllText(ConfigPath))!["schemaVersion"]!.GetValue<int>());
+        Assert.Equal(AppConfig.CurrentSchemaVersion, JsonNode.Parse(File.ReadAllText(ConfigPath))!["schemaVersion"]!.GetValue<int>());
     }
 
     [Fact]

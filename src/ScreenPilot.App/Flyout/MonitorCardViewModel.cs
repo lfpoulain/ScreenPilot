@@ -43,6 +43,7 @@ public sealed class MonitorCardViewModel : ObservableObject
     private readonly MonitorEntry _entry;
     private readonly CommandService _commands;
     private readonly Func<AppConfig> _config;
+    private readonly BrightnessController _controller;
     private readonly ILogger _log;
     private MonitorStatus _status;
     private int _brightness;
@@ -52,8 +53,9 @@ public sealed class MonitorCardViewModel : ObservableObject
     private DateTime _lastUserChange = DateTime.MinValue;
     private byte? _activeInput;
 
-    public MonitorCardViewModel(MonitorEntry entry, CommandService commands, MonitorState state, Func<AppConfig> config, ILogger log)
+    public MonitorCardViewModel(MonitorEntry entry, CommandService commands, BrightnessController brightness, MonitorState state, Func<AppConfig> config, ILogger log)
     {
+        _controller = brightness;
         _entry = entry;
         _commands = commands;
         _config = config;
@@ -123,10 +125,13 @@ public sealed class MonitorCardViewModel : ObservableObject
 
     public bool IsUserAdjusting => DateTime.UtcNow - _lastUserChange < UserGrace;
 
-    /// <summary>Molette au-dessus de la carte.</summary>
-    public void Nudge(int delta)
+    /// <summary>
+    /// Molette au-dessus de la carte : même logique que la molette globale (pas, accélération, bornes),
+    /// sans OSD puisque la carte affiche déjà la valeur.
+    /// </summary>
+    public void Nudge(int sign)
     {
-        if (IsControllable && HasBrightness) Brightness += delta;
+        if (IsControllable) _ = _controller.AdjustAsync(new[] { _entry }, sign, StepKind.Normal, showOsd: false);
     }
 
     /// <summary>Applique un pourcentage (slider « tous les écrans »).</summary>

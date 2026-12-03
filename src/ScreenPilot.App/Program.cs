@@ -68,7 +68,7 @@ internal static class Program
                     fake = true;
                     break;
 #if DEBUG
-                case "--render-flyout" or "--render-settings" or "--render-general" when i + 1 < args.Length:
+                case "--render-flyout" or "--render-settings" or "--render-general" or "--render-brightness" or "--render-shortcuts" when i + 1 < args.Length:
                     renderTarget = args[i][9..];
                     renderPath = args[++i];
                     break;

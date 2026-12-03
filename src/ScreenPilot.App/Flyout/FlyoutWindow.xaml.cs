@@ -98,7 +98,7 @@ public partial class FlyoutWindow : FluentWindow
     {
         if (sender is FrameworkElement { DataContext: MonitorCardViewModel card })
         {
-            card.Nudge(e.Delta > 0 ? 5 : -5);
+            card.Nudge(Math.Sign(e.Delta));
             e.Handled = true;
         }
     }

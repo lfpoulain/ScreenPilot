@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -133,6 +133,40 @@ public sealed class MonitorSettingsViewModel : ObservableObject
     }
 
     public ObservableCollection<InputSettingsViewModel> Inputs { get; } = new();
+
+    /// <summary>Plancher au clavier et à la molette, en % du maximum de l'écran.</summary>
+    public int BrightnessMin
+    {
+        get => _config.Current.Find(Key)?.BrightnessMin ?? 5;
+        set
+        {
+            var v = Math.Clamp(value, 0, 100);
+            Update(m =>
+            {
+                m.BrightnessMin = v;
+                if (m.BrightnessMax < v) m.BrightnessMax = v;
+            });
+            Raise(nameof(BrightnessMin));
+            Raise(nameof(BrightnessMax));
+        }
+    }
+
+    /// <summary>Plafond au clavier et à la molette, en % du maximum de l'écran.</summary>
+    public int BrightnessMax
+    {
+        get => _config.Current.Find(Key)?.BrightnessMax ?? 100;
+        set
+        {
+            var v = Math.Clamp(value, 0, 100);
+            Update(m =>
+            {
+                m.BrightnessMax = v;
+                if (m.BrightnessMin > v) m.BrightnessMin = v;
+            });
+            Raise(nameof(BrightnessMin));
+            Raise(nameof(BrightnessMax));
+        }
+    }
 
     public string NewManualCode
     {

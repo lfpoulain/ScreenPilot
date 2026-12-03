@@ -53,6 +53,30 @@
 
                                 <!-- Sources -->
                                 <StackPanel Visibility="{Binding IsDdc, Converter={StaticResource BoolToVisibility}}">
+                                    <ui:TextBlock Margin="0,20,0,2" FontTypography="BodyStrong" Text="Luminosité au clavier et à la molette" />
+                                    <ui:TextBlock Margin="0,0,0,8" FontTypography="Caption" TextWrapping="Wrap"
+                                                  Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                  Text="En % du maximum de l'écran. Le plancher évite de tomber au noir ; le slider du flyout n'est pas borné." />
+                                    <Grid MaxWidth="560" HorizontalAlignment="Left">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="80" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="40" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <ui:TextBlock VerticalAlignment="Center" Text="Plancher" />
+                                        <Slider Grid.Column="1" Width="360" VerticalAlignment="Center" Minimum="0" Maximum="100" IsSnapToTickEnabled="True" TickFrequency="1"
+                                                Value="{Binding BrightnessMin, Delay=300}" AutomationProperties.Name="Plancher de luminosité" />
+                                        <ui:TextBlock Grid.Column="2" VerticalAlignment="Center" TextAlignment="Right" Text="{Binding BrightnessMin, StringFormat={}{0} %}" />
+                                        <ui:TextBlock Grid.Row="1" Margin="0,8,0,0" VerticalAlignment="Center" Text="Plafond" />
+                                        <Slider Grid.Row="1" Grid.Column="1" Width="360" Margin="0,8,0,0" VerticalAlignment="Center" Minimum="0" Maximum="100" IsSnapToTickEnabled="True" TickFrequency="1"
+                                                Value="{Binding BrightnessMax, Delay=300}" AutomationProperties.Name="Plafond de luminosité" />
+                                        <ui:TextBlock Grid.Row="1" Grid.Column="2" Margin="0,8,0,0" VerticalAlignment="Center" TextAlignment="Right" Text="{Binding BrightnessMax, StringFormat={}{0} %}" />
+                                    </Grid>
+
                                     <ui:TextBlock Margin="0,20,0,2" FontTypography="BodyStrong" Text="Sources d'entrée" />
                                     <ui:TextBlock Margin="0,0,0,8" FontTypography="Caption" TextWrapping="Wrap"
                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"

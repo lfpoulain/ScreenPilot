@@ -9,7 +9,16 @@ namespace ScreenPilot.Core.Config;
 /// </summary>
 public sealed class AppConfig
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
+
+    /// <summary>Raccourcis de luminosité actifs par défaut (spec) ; ajoutés aux configs existantes par la migration 1 → 2.</summary>
+    public static IReadOnlyDictionary<string, string> DefaultHotkeys { get; } = new Dictionary<string, string>
+    {
+        ["Ctrl+Alt+Up"] = "brightness +step",
+        ["Ctrl+Alt+Down"] = "brightness -step",
+        ["Ctrl+Alt+Shift+Up"] = "brightness +fineStep",
+        ["Ctrl+Alt+Shift+Down"] = "brightness -fineStep",
+    };
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
@@ -21,7 +30,7 @@ public sealed class AppConfig
     public BrightnessConfig Brightness { get; set; } = new();
 
     /// <summary>Combinaison → commande (étapes 4 et 5).</summary>
-    public Dictionary<string, string> Hotkeys { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> Hotkeys { get; set; } = new(DefaultHotkeys, StringComparer.OrdinalIgnoreCase);
 
     public FlyoutConfig Flyout { get; set; } = new();
 
@@ -54,9 +63,13 @@ public sealed class MonitorConfig
     /// <summary>Retour automatique après changement de source (étape 5) ; null = désactivé.</summary>
     public int? AutoRevertSeconds { get; set; }
 
-    /// <summary>Plancher de luminosité au clavier et à la molette (étape 4), 5 pour ne jamais tomber au noir.</summary>
+    /// <summary>
+    /// Plancher de luminosité au clavier et à la molette, en % du maximum de l'écran ;
+    /// 5 par défaut pour ne jamais tomber au noir. Le slider du flyout n'est pas borné.
+    /// </summary>
     public int BrightnessMin { get; set; } = 5;
 
+    /// <summary>Plafond au clavier et à la molette, en % du maximum de l'écran.</summary>
     public int BrightnessMax { get; set; } = 100;
 }
 

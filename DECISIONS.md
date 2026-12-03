@@ -63,6 +63,20 @@ Une ligne par décision prise hors de la spec, la plus récente en bas.
 - Flyout : écran cible mémorisé à l'ouverture (il ne suit plus le curseur tant qu'il est ouvert), fenêtre cachée posée sur cet écran avant affichage, recalage sur `DpiChanged`, hauteur plafonnée à la zone de travail avec défilement de la liste au-delà. La molette au-dessus d'une carte reste réservée à la luminosité (spec) : on défile avec la barre ou entre les cartes.
 - Largeur du flyout fixée à 460 DIP, celle qu'imposait déjà le style WPF-UI (largeur minimale) malgré les 380 demandés.
 
+## Étape 4 – Luminosité clavier et molette
+
+- Config v2 : migration 1 → 2 qui ajoute les quatre raccourcis de luminosité par défaut (Ctrl+Alt+Haut/Bas, avec Maj pour le pas fin) sans écraser une combinaison existante. Une config neuve les a d'office ; des raccourcis supprimés par l'utilisateur restent supprimés.
+- Commandes de raccourci = syntaxe CLI : `brightness [écran] +step|-step|+fineStep|-fineStep|+N|-N`. L'écran est écrit par sa clé (stable même si on le renomme) quand on le choisit dans les réglages.
+- `BrightnessController` dans le noyau (testable) : cible cumulée localement, oubliée après 2 s sans geste (on repart alors de l'état connu) ; lecture préalable seulement si la luminosité est inconnue ; un verrou par écran pour que deux crans rapides ne partent pas de la même base.
+- Accélération : plus de 3 gestes en 300 ms, tous gestes confondus (répétition de touche ou crans de molette) = pas doublé. Le pas fin n'est jamais accéléré.
+- Bornes min/max en % du maximum annoncé par l'écran, appliquées au clavier, à la molette et à la molette sur une carte du flyout. Un écran déjà hors bornes n'est jamais déplacé dans le sens contraire du geste. Le slider du flyout n'est pas borné (geste explicite). En butée, l'OSD s'affiche mais rien n'est écrit.
+- Molette globale : modificateurs configurés exactement (Ctrl+Alt par défaut) ; Maj en plus = pas fin. Molettes haute résolution cumulées par crans de 120. Les crans captés sont consommés.
+- Molette sur l'icône : rectangle de l'icône lu (`Shell_NotifyIconGetRect`, appel vers l'Explorateur) au survol de l'icône seulement, jamais dans le callback du hook ; oublié à chaque ré-énumération. Icône rangée dans le menu de débordement : non géré. Elle vise la même cible que les autres gestes (écran sous le curseur = celui de la barre des tâches).
+- Hook installé seulement si la molette globale ou celle de l'icône est activée.
+- Raccourcis : `RegisterHotKey` sur une fenêtre message-only, sans MOD_NOREPEAT. Une combinaison sans modificateur n'est acceptée que pour F13 à F24. Pendant la saisie d'une combinaison dans les réglages, tous les raccourcis sont suspendus (sinon Windows les intercepte avant la fenêtre).
+- Raccourcis de source et de profil : analysés et conservés, affichés en lecture seule dans les réglages ; exécution à l'étape 5.
+- OSD : fenêtre transparente non activable et traversée par la souris, une par écran (« tous les écrans » en montre une sur chacun), en bas au centre à 48 DIP de la zone de travail, masquée après 1,5 s. Fond plein (l'acrylique ne s'affiche pas sur une fenêtre jamais active). Pas d'OSD pour la molette sur une carte du flyout.
+
 ## Matériel constaté sur le poste de dev
 
 - ASUS PA27A : clé `AUS-2760-<série>` (code produit 2760, pas 27A1), sources `0F 10 11 12 13`, source courante `0x0F` (max annoncé 0x14), luminosité 50/100. Lectures et écritures OK.

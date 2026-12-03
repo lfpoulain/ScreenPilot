@@ -13,6 +13,7 @@ public sealed class FlyoutViewModel : ObservableObject
     private readonly MonitorRegistry _registry;
     private readonly CommandService _commands;
     private readonly ConfigStore _config;
+    private readonly BrightnessController _brightness;
     private readonly ILogger _log;
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _allSnapshotReset;
@@ -26,8 +27,9 @@ public sealed class FlyoutViewModel : ObservableObject
     private bool _applyingAll;
     private DateTime _lastAllChange = DateTime.MinValue;
 
-    public FlyoutViewModel(MonitorRegistry registry, CommandService commands, StateStore state, ConfigStore config, ILogger log, Dispatcher dispatcher)
+    public FlyoutViewModel(MonitorRegistry registry, CommandService commands, BrightnessController brightness, StateStore state, ConfigStore config, ILogger log, Dispatcher dispatcher)
     {
+        _brightness = brightness;
         _registry = registry;
         _commands = commands;
         _config = config;
@@ -155,7 +157,7 @@ public sealed class FlyoutViewModel : ObservableObject
         Monitors.Clear();
         foreach (var entry in _registry.Monitors)
         {
-            var card = new MonitorCardViewModel(entry, _commands, _commands.State.Get(entry.Key), () => _config.Current, _log);
+            var card = new MonitorCardViewModel(entry, _commands, _brightness, _commands.State.Get(entry.Key), () => _config.Current, _log);
             card.UserChangedBrightness += OnCardChanged;
             Monitors.Add(card);
         }

@@ -30,8 +30,36 @@ internal sealed class TrayIconService : IDisposable
             ContextMenu = menu,
         };
         _icon.TrayLeftMouseUp += (_, _) => toggleFlyout();
+        _icon.TrayMouseMove += (_, _) => Hovered?.Invoke();
         UpdateTheme();
     }
+
+    /// <summary>Le curseur passe sur l'icône : bon moment pour relire son rectangle (appel coûteux vers l'Explorateur).</summary>
+    public event Action? Hovered;
+
+    /// <summary>Rectangle de l'icône en pixels physiques, ou null (icône masquée dans le menu de débordement…).</summary>
+    public Input.WheelHook.RECT? GetIconRect()
+    {
+        var id = new NOTIFYICONIDENTIFIER
+        {
+            cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<NOTIFYICONIDENTIFIER>(),
+            hWnd = _icon.TrayIcon?.WindowHandle ?? IntPtr.Zero,
+            guidItem = _icon.Id,
+        };
+        return Shell_NotifyIconGetRect(ref id, out var rect) == 0 && rect.Right > rect.Left ? rect : null;
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct NOTIFYICONIDENTIFIER
+    {
+        public uint cbSize;
+        public IntPtr hWnd;
+        public uint uID;
+        public Guid guidItem;
+    }
+
+    [System.Runtime.InteropServices.DllImport("shell32.dll")]
+    private static extern int Shell_NotifyIconGetRect(ref NOTIFYICONIDENTIFIER identifier, out Input.WheelHook.RECT iconLocation);
 
     public void Show() => _icon.ForceCreate(enablesEfficiencyMode: false);
 

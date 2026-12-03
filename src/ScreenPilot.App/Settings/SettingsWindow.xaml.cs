@@ -1,4 +1,4 @@
-using Wpf.Ui.Appearance;
+﻿using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 
 namespace ScreenPilot.App.Settings;
@@ -8,15 +8,19 @@ public partial class SettingsWindow : FluentWindow
 {
     private readonly MonitorsSettingsViewModel _monitors;
 
-    internal SettingsWindow(MonitorsSettingsViewModel monitors, GeneralSettingsViewModel general)
+    internal SettingsWindow(MonitorsSettingsViewModel monitors, BrightnessSettingsViewModel brightness, ShortcutsSettingsViewModel shortcuts, GeneralSettingsViewModel general)
     {
         InitializeComponent();
         _monitors = monitors;
 
-        var pages = new PageProvider(new MonitorsPage(monitors), new GeneralPage(general));
+        var pages = new PageProvider(new MonitorsPage(monitors), new BrightnessPage(brightness), new ShortcutsPage(shortcuts), new GeneralPage(general));
         Navigation.SetServiceProvider(pages);
         Loaded += (_, _) => Navigation.Navigate(typeof(MonitorsPage));
-        Closing += (_, _) => _monitors.FlushPendingSaves();
+        Closing += (_, _) =>
+        {
+            _monitors.FlushPendingSaves();
+            shortcuts.EndCapture();
+        };
         SystemThemeWatcher.Watch(this);
     }
 

@@ -1,0 +1,107 @@
+<Page
+    x:Class="ScreenPilot.App.Settings.BrightnessPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:local="clr-namespace:ScreenPilot.App.Settings"
+    mc:Ignorable="d"
+    d:DataContext="{d:DesignInstance Type=local:BrightnessSettingsViewModel}"
+    Title="Luminosité">
+
+    <!-- Défilement assuré par la NavigationView. -->
+    <StackPanel Margin="32,8,32,32" MaxWidth="900">
+        <ui:TextBlock Margin="0,0,0,4" FontTypography="Title" Text="Luminosité" />
+        <ui:TextBlock Margin="0,0,0,20" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                      Text="Réglage au clavier et à la molette. Les raccourcis se choisissent dans la page Raccourcis ; le plancher et le plafond de chaque écran dans la page Écrans." />
+
+        <ui:CardControl Margin="0,0,0,4">
+            <ui:CardControl.Icon><ui:SymbolIcon Symbol="Desktop24" /></ui:CardControl.Icon>
+            <ui:CardControl.Header>
+                <StackPanel>
+                    <ui:TextBlock FontTypography="BodyStrong" Text="Écran visé" />
+                    <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                  Text="Pour les raccourcis sans écran précis et pour la molette." />
+                </StackPanel>
+            </ui:CardControl.Header>
+            <ComboBox MinWidth="260" ItemsSource="{Binding TargetChoices}" SelectedItem="{Binding Target}" DisplayMemberPath="Label" />
+        </ui:CardControl>
+
+        <ui:CardControl Margin="0,4,0,4">
+            <ui:CardControl.Icon><ui:SymbolIcon Symbol="BrightnessHigh24" /></ui:CardControl.Icon>
+            <ui:CardControl.Header>
+                <StackPanel>
+                    <ui:TextBlock FontTypography="BodyStrong" Text="Pas" />
+                    <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Par appui ou par cran de molette." />
+                </StackPanel>
+            </ui:CardControl.Header>
+            <StackPanel Orientation="Horizontal">
+                <Slider Width="200" VerticalAlignment="Center" Minimum="1" Maximum="25" IsSnapToTickEnabled="True" TickFrequency="1"
+                        Value="{Binding Step}" AutomationProperties.Name="Pas" />
+                <ui:TextBlock Width="32" Margin="8,0,0,0" VerticalAlignment="Center" TextAlignment="Right" Text="{Binding Step}" />
+            </StackPanel>
+        </ui:CardControl>
+
+        <ui:CardControl Margin="0,4,0,4">
+            <ui:CardControl.Icon><ui:SymbolIcon Symbol="BrightnessLow24" /></ui:CardControl.Icon>
+            <ui:CardControl.Header>
+                <StackPanel>
+                    <ui:TextBlock FontTypography="BodyStrong" Text="Pas fin" />
+                    <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Avec Maj en plus (raccourci ou molette)." />
+                </StackPanel>
+            </ui:CardControl.Header>
+            <StackPanel Orientation="Horizontal">
+                <Slider Width="200" VerticalAlignment="Center" Minimum="1" Maximum="10" IsSnapToTickEnabled="True" TickFrequency="1"
+                        Value="{Binding FineStep}" AutomationProperties.Name="Pas fin" />
+                <ui:TextBlock Width="32" Margin="8,0,0,0" VerticalAlignment="Center" TextAlignment="Right" Text="{Binding FineStep}" />
+            </StackPanel>
+        </ui:CardControl>
+
+        <ui:CardControl Margin="0,4,0,4">
+            <ui:CardControl.Icon><ui:SymbolIcon Symbol="FastForward24" /></ui:CardControl.Icon>
+            <ui:CardControl.Header>
+                <StackPanel>
+                    <ui:TextBlock FontTypography="BodyStrong" Text="Accélération" />
+                    <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                  Text="Touche maintenue ou molette rapide (plus de 3 crans en 300 ms) : pas doublé." />
+                </StackPanel>
+            </ui:CardControl.Header>
+            <ui:ToggleSwitch IsChecked="{Binding Acceleration}" AutomationProperties.Name="Accélération" />
+        </ui:CardControl>
+
+        <ui:TextBlock Margin="0,20,0,8" FontTypography="BodyStrong" Text="Molette" />
+
+        <ui:CardControl Margin="0,0,0,4">
+            <ui:CardControl.Icon><ui:SymbolIcon Symbol="ArrowSortUpLines24" /></ui:CardControl.Icon>
+            <ui:CardControl.Header>
+                <StackPanel>
+                    <ui:TextBlock FontTypography="BodyStrong" Text="Modificateur + molette, n'importe où" />
+                    <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                  Text="La molette ne fait alors pas défiler la fenêtre dessous. Sans le modificateur, elle se comporte normalement." />
+                </StackPanel>
+            </ui:CardControl.Header>
+            <StackPanel Orientation="Horizontal">
+                <ComboBox MinWidth="140" Margin="0,0,12,0" VerticalAlignment="Center"
+                          ItemsSource="{Binding ModifierChoices}" SelectedItem="{Binding WheelModifiers}" DisplayMemberPath="Label"
+                          IsEnabled="{Binding WheelEnabled}" AutomationProperties.Name="Modificateur de la molette" />
+                <ui:ToggleSwitch VerticalAlignment="Center" IsChecked="{Binding WheelEnabled}" AutomationProperties.Name="Molette globale" />
+            </StackPanel>
+        </ui:CardControl>
+
+        <ui:CardControl Margin="0,4,0,4">
+            <ui:CardControl.Icon><ui:SymbolIcon Symbol="Desktop24" /></ui:CardControl.Icon>
+            <ui:CardControl.Header>
+                <StackPanel>
+                    <ui:TextBlock FontTypography="BodyStrong" Text="Molette sur l'icône de la zone de notification" />
+                    <ui:TextBlock FontTypography="Caption" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Sans modificateur." />
+                </StackPanel>
+            </ui:CardControl.Header>
+            <ui:ToggleSwitch IsChecked="{Binding TrayWheel}" AutomationProperties.Name="Molette sur l'icône" />
+        </ui:CardControl>
+
+        <ui:InfoBar Margin="0,12,0,0" IsOpen="True" IsClosable="False" Severity="Informational"
+                    Title="Fenêtres lancées en administrateur"
+                    Message="Quand une fenêtre lancée en administrateur a le focus, Windows ne transmet pas la molette à ScreenPilot (protection UIPI). Les raccourcis clavier, eux, fonctionnent toujours." />
+    </StackPanel>
+</Page>
