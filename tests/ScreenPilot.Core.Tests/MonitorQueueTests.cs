@@ -100,19 +100,22 @@ public class MonitorQueueTests
     public async Task Coalesced_writes_keep_only_the_latest_value()
     {
         var (backend, monitor, queue) = Create(TimeSpan.FromMilliseconds(10));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         using (queue)
         {
             Task last = Task.CompletedTask;
             for (uint v = 1; v <= 60; v++)
             {
                 last = queue.SetCoalesced(VcpCodes.Brightness, v);
-                await Task.Delay(2);
+                await Task.Delay(2); // 2 ms demandés, souvent 15 ms réels : la borne dépend du temps écoulé
             }
             await last;
         }
 
+        // Au plus une écriture par tranche de 100 ms, plus la première et la dernière : bien moins que les 60 valeurs.
         var writes = backend.Calls.Where(c => c.Operation == "set").ToList();
-        Assert.InRange(writes.Count, 1, 6);
+        Assert.InRange(writes.Count, 1, (int)(clock.ElapsedMilliseconds / 100) + 2);
+        Assert.True(writes.Count < 30, $"{writes.Count} écritures pour 60 valeurs : la fusion ne fonctionne pas");
         Assert.Equal(60u, writes[^1].Value);
         Assert.Equal(60u, monitor.Values[VcpCodes.Brightness].Current);
         for (var i = 1; i < writes.Count; i++)
