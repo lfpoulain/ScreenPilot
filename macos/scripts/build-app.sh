@@ -8,7 +8,14 @@ VERSION="${VERSION:-0.2.0}"
 swift build -c release --arch arm64 --product ScreenPilotApp
 swift build -c release --arch arm64 --product screenpilot
 
-BIN=.build/arm64-apple-macosx/release
+# Dossier des produits demandé à SwiftPM : il change selon la version et le système de build.
+BIN="$(swift build -c release --arch arm64 --show-bin-path)"
+for product in ScreenPilotApp screenpilot; do
+  if [ ! -x "$BIN/$product" ]; then
+    echo "Produit introuvable : $BIN/$product" >&2
+    exit 1
+  fi
+done
 APP=dist/ScreenPilot.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources"
